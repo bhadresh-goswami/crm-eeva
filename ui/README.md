@@ -84,3 +84,15 @@ try_files $uri $uri/ /index.html;
 ```
 
 The React router already handles unmatched client routes by redirecting to `/404`.
+
+## Connecting the local API
+
+The PHP API reads `DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USER`, and `DB_PASSWORD` from its server environment or application `.env`. Use the hostname that the PHP process can reach. If PHP runs in a container, that may be the database service hostname. Keep these settings on the server.
+
+For a local PHP API on port 9000, start Vite from this directory with:
+
+```sh
+VITE_API_BASE_URL=/api API_PROXY_TARGET=http://127.0.0.1:9000 npm run dev
+```
+
+Use the repository PHP router and PDO MySQL driver on the API server. The Team Workload report can load data once the PHP server can connect to MySQL. A database connection failure returns HTTP 503 and can be retried from the report.

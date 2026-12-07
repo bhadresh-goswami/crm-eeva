@@ -65,10 +65,11 @@ set_exception_handler(function ($exception) {
         'line' => $exception->getLine(),
     ]);
 
-    http_response_code(500);
+    $databaseUnavailable = $exception instanceof DatabaseUnavailableException;
+    http_response_code($databaseUnavailable ? 503 : 500);
     echo json_encode([
         "success" => false,
-        "message" => "Something went wrong. Please try again."
+        "message" => $databaseUnavailable ? $exception->getMessage() : "Something went wrong. Please try again."
     ]);
 });
 
