@@ -248,7 +248,7 @@ const normalizeTask = (raw: UnknownMap): TaskRecord => ({
   can_assign: raw.can_assign === undefined ? true : Boolean(raw.can_assign),
 })
 
-export const getTaskPage = async (query: TaskQuery = {}, signal?: AbortSignal, suppressErrorToast = false): Promise<TaskListResponse> => {
+export const getTaskPage = async (query: TaskQuery = {}, signal?: AbortSignal): Promise<TaskListResponse> => {
   const searchParams = new URLSearchParams()
   if (query.status) searchParams.set('status', query.status)
   if (query.excludeStatus) searchParams.set('status_ne', query.excludeStatus)
@@ -265,7 +265,7 @@ export const getTaskPage = async (query: TaskQuery = {}, signal?: AbortSignal, s
   if (query.sort) searchParams.set('sort', query.sort)
   if (query.direction) searchParams.set('direction', query.direction)
   const endpoint = searchParams.toString() ? `/tasks/list?${searchParams.toString()}` : '/tasks/list'
-  const response = await apiRequest<unknown>(endpoint, { signal, cache: 'no-store', suppressErrorToast })
+  const response = await apiRequest<unknown>(endpoint, { signal, cache: 'no-store' })
   if (!response || typeof response !== 'object' || (response as UnknownMap).success === false) {
     throw new Error('The API did not return valid task data. Please try again.')
   }
@@ -279,10 +279,10 @@ export const getTaskPage = async (query: TaskQuery = {}, signal?: AbortSignal, s
 }
 
 /** Backward-compatible helper for reports that intentionally consume the full list. */
-export const getTasks = async (query: TaskQuery = {}, options: { signal?: AbortSignal; suppressErrorToast?: boolean } = {}) => {
-  const first = await getTaskPage({ ...query, page: 1, pageSize: 100 }, options.signal, options.suppressErrorToast)
+export const getTasks = async (query: TaskQuery = {}) => {
+  const first = await getTaskPage({ ...query, page: 1, pageSize: 100 })
   if (first.pagination.total_pages <= 1) return first.tasks
-  const remaining = await Promise.all(Array.from({ length: first.pagination.total_pages - 1 }, (_, index) => getTaskPage({ ...query, page: index + 2, pageSize: 100 }, options.signal, options.suppressErrorToast)))
+  const remaining = await Promise.all(Array.from({ length: first.pagination.total_pages - 1 }, (_, index) => getTaskPage({ ...query, page: index + 2, pageSize: 100 })))
   return [first, ...remaining].flatMap((page) => page.tasks)
 }
 

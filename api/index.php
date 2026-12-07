@@ -464,6 +464,10 @@ elseif ($uri === "/reports/recalculate-task-duration" && $method === "POST") {
     authorize($user,['admin']);
     (new ManagerReportsController())->recalculateTaskDuration();
 }
+elseif ($uri === "/manager/reports/team-workload" && $method === "GET") {
+    authorize($user, ['admin','manager']);
+    (new ManagerReportsController())->teamWorkload();
+}
 elseif ($uri === "/manager/reports/feedback-pending" && $method === "GET") {
     authorize($user,['admin','manager']);
     (new ManagerReportsController())->feedbackPending();

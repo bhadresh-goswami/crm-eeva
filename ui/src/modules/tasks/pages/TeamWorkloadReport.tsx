@@ -3,7 +3,7 @@ import { BsArrowDownUp, BsDownload } from 'react-icons/bs'
 import PageContainer from '../../../shared/components/PageContainer'
 import ManagerWorkspaceHeader from '../../../shared/components/ManagerWorkspaceHeader'
 import { useAuth } from '../../../context/AuthContext'
-import { getTasks, type TaskRecord } from '../api/tasksApi'
+import { apiRequest } from '../../../api/client'
 
 type WorkloadCounts = {
   coordinatorName: string
@@ -37,16 +37,6 @@ type SortState = {
 const pageSizes = [10, 25, 50, 100]
 const minutesPerWorkingDay = 480
 const minimumMonthlyWorkingDays = 20
-const isOverdueTask = (task: TaskRecord) => {
-  const normalizedStatus = task.status.toLowerCase().trim()
-  if (!task.due_date || ['completed', 'cancelled'].includes(normalizedStatus)) return false
-  const due = new Date(task.due_date.slice(0, 10))
-  const today = new Date()
-  due.setHours(0, 0, 0, 0)
-  today.setHours(0, 0, 0, 0)
-  return due < today
-}
-
 const csvEscape = (value: string | number) => `"${String(value).replaceAll('"', '""')}"`
 
 const getWorkloadHealth = (percentage: number): WorkloadHealth => {
@@ -102,14 +92,10 @@ const getExpectedCapacityMinutes = (fromDate: string, toDate: string) => {
   return minimumMonthlyWorkingDays * minutesPerWorkingDay
 }
 
-const getTaskDurationMinutes = (task: TaskRecord) => {
-  const duration = Number(task.duration)
-  return Number.isFinite(duration) && duration > 0 ? duration : 0
-}
-
 const TeamWorkloadReport = () => {
   const { user } = useAuth()
-  const [tasks, setTasks] = useState<TaskRecord[]>([])
+  const [workloadCounts, setWorkloadCounts] = useState<WorkloadCounts[]>([])
+  const [reload, setReload] = useState(0)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
   const [search, setSearch] = useState('')
@@ -120,80 +106,50 @@ const TeamWorkloadReport = () => {
   const [pageSize, setPageSize] = useState(10)
   const [sort, setSort] = useState<SortState>({ key: 'coordinatorName', direction: 'asc' })
 
-  const loadReport = async (signal?: AbortSignal) => {
-    try {
-      setLoading(true)
-      setError(null)
-      const results = await getTasks({}, { signal, suppressErrorToast: true })
-      if (!signal?.aborted) setTasks(results)
-    } catch (loadError) {
-      if (signal?.aborted) return
-      setError(loadError instanceof Error ? loadError.message : 'Unable to load team workload report.')
-      setTasks([])
-    } finally {
-      if (!signal?.aborted) setLoading(false)
-    }
-  }
-
   useEffect(() => {
     const controller = new AbortController()
-    void loadReport(controller.signal)
+    const filters = new URLSearchParams()
+    if (fromDate) filters.set('from_date', fromDate)
+    if (toDate) filters.set('to_date', toDate)
+
+    setLoading(true)
+    setError(null)
+    void apiRequest<{ data: WorkloadCounts[] }>(`/manager/reports/team-workload?${filters}`, {
+      signal: controller.signal,
+      cache: 'no-store',
+      suppressErrorToast: true,
+    }).then((result) => {
+      if (!Array.isArray(result?.data)) throw new Error('The API did not return valid workload data.')
+      if (!controller.signal.aborted) setWorkloadCounts(result.data)
+    }).catch((loadError) => {
+      if (!controller.signal.aborted) {
+        setError(loadError instanceof Error ? loadError.message : 'Unable to load team workload report.')
+        setWorkloadCounts([])
+      }
+    }).finally(() => {
+      if (!controller.signal.aborted) setLoading(false)
+    })
     return () => controller.abort()
-  }, [])
+  }, [fromDate, toDate, reload])
 
   useEffect(() => {
     setPage(1)
   }, [search, coordinator, fromDate, toDate, pageSize])
 
-  const filteredTasks = useMemo(() => tasks.filter((task) => {
-    const taskDate = task.due_date?.slice(0, 10) || ''
-    if (fromDate && taskDate < fromDate) return false
-    if (toDate && taskDate > toDate) return false
-    const owner = task.assigned_to_name?.trim() || 'Unassigned'
-    if (coordinator !== 'all' && owner !== coordinator) return false
-    return true
-  }), [coordinator, fromDate, tasks, toDate])
-
   const coordinatorOptions = useMemo(() => {
-    const names = new Set(tasks.map((task) => task.assigned_to_name?.trim() || 'Unassigned'))
+    const names = new Set(workloadCounts.map(({ coordinatorName }) => coordinatorName))
+    if (coordinator !== 'all') names.add(coordinator)
     return Array.from(names).sort((a, b) => a.localeCompare(b))
-  }, [tasks])
+  }, [coordinator, workloadCounts])
 
   const expectedCapacityMinutes = useMemo(() => getExpectedCapacityMinutes(fromDate, toDate), [fromDate, toDate])
 
-  const workloadCounts = useMemo(() => {
-    const map = new Map<string, WorkloadCounts>()
-
-    filteredTasks.forEach((task) => {
-      const name = task.assigned_to_name?.trim() || 'Unassigned'
-      const row = map.get(name) ?? {
-        coordinatorName: name,
-        assignedTasks: 0,
-        pendingTasks: 0,
-        inProgressTasks: 0,
-        completedTasks: 0,
-        overdueTasks: 0,
-        totalActiveTasks: 0,
-        totalWorkMinutes: 0,
-      }
-
-      const normalizedStatus = task.status.toLowerCase().trim()
-      if (normalizedStatus === 'assigned') row.assignedTasks += 1
-      if (normalizedStatus === 'pending') row.pendingTasks += 1
-      if (normalizedStatus === 'in progress' || normalizedStatus === 'in_progress') row.inProgressTasks += 1
-      if (normalizedStatus === 'completed') row.completedTasks += 1
-      if (isOverdueTask(task)) row.overdueTasks += 1
-      row.totalActiveTasks = row.assignedTasks + row.pendingTasks + row.inProgressTasks + row.overdueTasks
-      row.totalWorkMinutes += getTaskDurationMinutes(task)
-      map.set(name, row)
-    })
-
-    return Array.from(map.values())
-  }, [filteredTasks])
-
   const visibleRows = useMemo<WorkloadRow[]>(() => {
     const normalizedSearch = search.trim().toLowerCase()
-    const filteredRows = workloadCounts.filter((row) => !normalizedSearch || row.coordinatorName.toLowerCase().includes(normalizedSearch))
+    const filteredRows = workloadCounts.filter((row) =>
+      (coordinator === 'all' || row.coordinatorName === coordinator) &&
+      (!normalizedSearch || row.coordinatorName.toLowerCase().includes(normalizedSearch)),
+    )
 
     return filteredRows.map((row) => {
       const workloadPercentage = getWorkloadPercentage(row.totalWorkMinutes, expectedCapacityMinutes)
@@ -204,7 +160,7 @@ const TeamWorkloadReport = () => {
         workloadHealth: getWorkloadHealth(workloadPercentage),
       }
     })
-  }, [expectedCapacityMinutes, workloadCounts, search])
+  }, [coordinator, expectedCapacityMinutes, workloadCounts, search])
 
   const sortedRows = useMemo(() => [...visibleRows].sort((a, b) => {
     const aValue = a[sort.key]
@@ -273,12 +229,12 @@ const TeamWorkloadReport = () => {
           </div>
           <div className="col-12 col-md-2 d-flex gap-2">
             <button className="btn btn-outline-secondary w-100" type="button" onClick={() => { setSearch(''); setCoordinator('all'); setFromDate(''); setToDate('') }}>Reset</button>
-            <button className="btn btn-primary w-100" type="button" disabled={loading} onClick={() => void loadReport()}>Refresh</button>
+            <button className="btn btn-primary w-100" type="button" disabled={loading} onClick={() => setReload((value) => value + 1)}>Refresh</button>
           </div>
         </div>
       </div>
 
-      {error ? <div className="dashboard-notice d-flex flex-wrap align-items-center justify-content-between gap-2" role="alert"><span>{error}</span><button type="button" className="btn btn-outline-secondary btn-sm" onClick={() => void loadReport()}>Retry</button></div> : null}
+      {error ? <div className="dashboard-notice d-flex flex-wrap align-items-center justify-content-between gap-2" role="alert"><span>{error}</span><button type="button" className="btn btn-outline-secondary btn-sm" onClick={() => setReload((value) => value + 1)}>Retry</button></div> : null}
 
       <div className="table-card">
         <div className="d-flex flex-wrap justify-content-between align-items-center gap-2 p-2">
