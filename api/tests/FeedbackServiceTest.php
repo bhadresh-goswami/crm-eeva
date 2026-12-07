@@ -87,6 +87,9 @@ foreach ($renames as $id => [$oldName, $newName, $templateKey]) {
     $feedback = ['task_type_id' => $id, 'overall' => 3.5];
     $oldFeedback = $service->formatFeedback($feedback + ['task_type' => $oldName]);
     $newFeedback = $service->formatFeedback($feedback + ['task_type' => $newName]);
+    assertSameValue($oldName, $oldFeedback['task_type_name'], "ID {$id} exposes the current original title");
+    assertSameValue($newName, $newFeedback['task_type_name'], "ID {$id} exposes the current renamed title");
+    assertSameValue($oldFeedback['task_type'], $newFeedback['task_type'], "ID {$id} keeps the canonical API template name");
     assertSameValue($oldFeedback['visible_fields'], $newFeedback['visible_fields'], "ID {$id} keeps historical feedback fields");
     assertSameValue($oldFeedback['overall'], $newFeedback['overall'], "ID {$id} keeps its stored score");
 }

@@ -112,7 +112,7 @@ const FeedbackModal = ({ open, mode, taskId, taskType = '', onClose, onSubmitted
         Object.keys(custom).forEach((name) => {
           if (fields[name]) fields[name] = { ...fields[name], storage: 'custom' }
         })
-        setResolvedTaskType(nextType)
+        setResolvedTaskType(String(data?.task_type_name ?? (taskType || nextType)).trim())
         setDetailRecord(data ?? {})
         setConfiguration(fields)
         setOverall(data?.overall ?? null)
@@ -286,7 +286,7 @@ const FeedbackModal = ({ open, mode, taskId, taskType = '', onClose, onSubmitted
       <div className="modal-dialog modal-xl modal-dialog-scrollable">
         <div className="modal-content border-0 shadow-lg">
           <div className="modal-header feedback-modal-header">
-            <div><span className="feedback-eyebrow">Performance evaluation</span><h5 className="modal-title mb-1" id="feedback-modal-title">{mode === 'ADD' ? 'Candidate Feedback' : 'Feedback Review'}</h5><p className="text-muted mb-0">{mode === 'ADD' ? 'Your thoughtful evaluation helps every candidate grow.' : 'A structured view of the completed evaluation.'}</p></div>
+            <div><span className="feedback-eyebrow">Performance evaluation</span><h5 className="modal-title mb-1" id="feedback-modal-title">{mode === 'ADD' ? 'Candidate Feedback' : 'Feedback Review'}</h5><p className="text-muted mb-0">{resolvedTaskType || 'Performance assessment'}</p></div>
             <button type="button" className="btn-close" onClick={onClose} aria-label="Close" />
           </div>
           {!readOnly && !submitted ? <div className="feedback-progress-wrap">
@@ -298,7 +298,7 @@ const FeedbackModal = ({ open, mode, taskId, taskType = '', onClose, onSubmitted
             {submitted ? <div className="feedback-success" role="status"><div className="feedback-success-icon"><FiCheck aria-hidden="true" /></div><span className="feedback-eyebrow">Evaluation complete</span><h3>Feedback Submitted Successfully</h3><p>Thank you! Your thoughtful evaluation will help improve candidate success.</p><button type="button" className="btn btn-primary px-4" onClick={onClose}>Done</button></div> : null}
             {loading && Object.keys(configuration).length === 0 ? <div className="text-center py-5"><div className="spinner-border text-primary" /><p className="text-muted mt-2 mb-0">Loading feedback…</p></div> : null}
             {!submitted && !loading && Object.keys(configuration).length === 0 ? <div className="alert alert-warning mb-0">Feedback configuration is unavailable for this task type.</div> : null}
-            {!submitted && readOnly && !loading ? <FeedbackDetailsContent data={{ ...detailRecord, ...form, task_type: resolvedTaskType, overall }} /> : null}
+            {!submitted && readOnly && !loading ? <FeedbackDetailsContent data={{ ...detailRecord, ...form, task_type_name: resolvedTaskType, overall }} /> : null}
             {!submitted && !readOnly ? <div className="row g-4">
             <div className={readOnly ? 'col-12' : 'col-12 col-lg-8'}><div className="d-flex flex-column gap-3">
               {Object.entries(sections).map(([section, fields]) => {

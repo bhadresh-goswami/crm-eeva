@@ -25,8 +25,8 @@ const hasValue = (value: unknown) => value !== null && value !== undefined && St
 const firstValue = (record: Record<string, unknown>, names: string[]) => names.map((name) => record[name]).find(hasValue)
 
 const resolveFeedbackFields = (record: Record<string, unknown>) => {
-  const taskType = String(record.task_type ?? '')
-  const configured = getFeedbackConfiguration(taskType, record.visible_fields)
+  const taskType = String(record.task_type_name ?? record.task_type ?? '')
+  const configured = getFeedbackConfiguration(String(record.task_type ?? taskType), record.visible_fields)
   const custom = record.custom_fields && typeof record.custom_fields === 'object' && !Array.isArray(record.custom_fields)
     ? record.custom_fields as Record<string, unknown>
     : {}
