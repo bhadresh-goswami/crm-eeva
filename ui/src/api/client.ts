@@ -109,14 +109,14 @@ export const apiFetch = async (path: string, init: RequestInit = {}) => {
 
 export const apiRequest = async <TResponse = unknown>(
   path: string,
-  init: RequestInit = {},
+  { suppressErrorToast, ...init }: RequestInit & { suppressErrorToast?: boolean } = {},
 ): Promise<TResponse> => {
   const response = await apiFetch(path, init)
 
   if (!response.ok) {
     const message = await readErrorMessage(response)
     const requestPath = isAbsoluteUrl(path) ? new URL(path).pathname : normalizePath(path)
-    if (requestPath !== '/logout') {
+    if (!suppressErrorToast && requestPath !== '/logout') {
       alertBus.showToast({ type: 'error', message, title: 'Request failed' })
     }
     throw new Error(message)

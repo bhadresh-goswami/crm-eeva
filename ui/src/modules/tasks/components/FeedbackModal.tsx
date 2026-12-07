@@ -1,3 +1,4 @@
+import { taskTypeLabel } from '../../../utils/taskTypeLabels'
 import { useEffect, useMemo, useState, type ChangeEvent, type CSSProperties } from 'react'
 import {
   FiAward,
@@ -6,7 +7,6 @@ import {
   FiClipboard,
   FiInfo,
   FiMessageCircle,
-  FiSave,
   FiStar,
   FiTarget,
   FiTrendingUp,
@@ -286,7 +286,7 @@ const FeedbackModal = ({ open, mode, taskId, taskType = '', onClose, onSubmitted
       <div className="modal-dialog modal-xl modal-dialog-scrollable">
         <div className="modal-content border-0 shadow-lg">
           <div className="modal-header feedback-modal-header">
-            <div><span className="feedback-eyebrow">Performance evaluation</span><h5 className="modal-title mb-1" id="feedback-modal-title">{mode === 'ADD' ? 'Candidate Feedback' : 'Feedback Review'}</h5><p className="text-muted mb-0">{resolvedTaskType || 'Performance assessment'}</p></div>
+            <div><span className="feedback-eyebrow">Performance evaluation</span><h5 className="modal-title mb-1" id="feedback-modal-title">{mode === 'ADD' ? 'Candidate Feedback' : 'Feedback Review'}</h5><p className="text-muted mb-0">{taskTypeLabel(resolvedTaskType) || 'Performance assessment'}</p></div>
             <button type="button" className="btn-close" onClick={onClose} aria-label="Close" />
           </div>
           {!readOnly && !submitted ? <div className="feedback-progress-wrap">
@@ -326,7 +326,7 @@ const FeedbackModal = ({ open, mode, taskId, taskType = '', onClose, onSubmitted
           </div>
           {!submitted ? <div className="modal-footer feedback-modal-footer">
             <button type="button" className="btn btn-link text-secondary text-decoration-none" onClick={onClose}><FiX className="me-1" />{readOnly ? 'Close' : 'Cancel'}</button>
-            {!readOnly ? <><button type="button" className="btn btn-outline-secondary" disabled title="Draft saving will be available in a future update"><FiSave className="me-2" />Save Draft <span className="badge text-bg-light ms-1">Soon</span></button><button type="button" className="btn btn-primary px-4" onClick={() => void onSubmit()} disabled={loading || Object.keys(configuration).length === 0}>{loading ? 'Submitting…' : <><FiCheckCircle className="me-2" />Submit Feedback</>}</button></> : null}
+            {!readOnly ? <><button type="button" className="btn btn-primary px-4" onClick={() => void onSubmit()} disabled={loading || Object.keys(configuration).length === 0}>{loading ? 'Submitting…' : <><FiCheckCircle className="me-2" />Submit Feedback</>}</button></> : null}
           </div> : null}
         </div>
       </div>

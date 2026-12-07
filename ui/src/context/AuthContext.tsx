@@ -56,8 +56,6 @@ type AuthContextValue = {
   sessionStatus: SessionStatus
   login: (payload: LoginPayload) => Promise<void>
   logout: () => Promise<{ success: boolean; serverStatus: 'success' | 'warning' }>
-  breakIn: () => Promise<void>
-  breakOut: () => Promise<void>
 }
 
 const AUTH_STORAGE_KEY = 'crm_auth'
@@ -195,18 +193,6 @@ export const AuthProvider = ({ children }: AuthProviderProps) => {
     return { success: true, serverStatus }
   }, [clearAuthState, token])
 
-  const breakIn = useCallback(async () => {
-    await apiRequest('/break-out', { method: 'POST' })
-    setSessionStatus('logged_in')
-    localStorage.setItem(SESSION_STATUS_STORAGE_KEY, 'logged_in')
-  }, [])
-
-  const breakOut = useCallback(async () => {
-    await apiRequest('/break-in', { method: 'POST' })
-    setSessionStatus('break')
-    localStorage.setItem(SESSION_STATUS_STORAGE_KEY, 'break')
-  }, [])
-
   useEffect(() => {
     setUnauthorizedHandler(() => {
       clearAuthState()
@@ -224,10 +210,8 @@ export const AuthProvider = ({ children }: AuthProviderProps) => {
       sessionStatus,
       login,
       logout,
-      breakIn,
-      breakOut,
     }),
-    [breakIn, breakOut, login, logout, sessionStatus, token, user],
+    [login, logout, sessionStatus, token, user],
   )
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>

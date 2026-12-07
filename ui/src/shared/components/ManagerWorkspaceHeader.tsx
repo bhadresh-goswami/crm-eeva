@@ -8,7 +8,6 @@ type ManagerWorkspaceHeaderProps = {
   notificationCount?: number
   onNotificationsClick?: () => void
   eyebrow?: string
-  breakStatusLabel?: string
   roleLabel?: string
   compact?: boolean
 }
@@ -22,7 +21,6 @@ const ManagerWorkspaceHeader = ({
   notificationCount = 0,
   onNotificationsClick,
   eyebrow = 'Manager Workspace',
-  breakStatusLabel = 'Active',
   roleLabel = 'Manager',
   compact = false,
 }: ManagerWorkspaceHeaderProps) => (
@@ -35,11 +33,10 @@ const ManagerWorkspaceHeader = ({
     </div>
     {!compact ? <div className="manager-hero__actions">
       {actions}
-      <button className="header__icon-btn" type="button" aria-label="Notifications" onClick={onNotificationsClick}>
+      {onNotificationsClick && <button className="header__icon-btn" type="button" aria-label="Notifications" onClick={onNotificationsClick}>
         <FaBell />
         {notificationCount > 0 ? <span className="crm-status-badge crm-status-badge--pending notification-badge--blink">{notificationCount}</span> : null}
-      </button>
-      <span className="crm-status-badge crm-status-badge--pending">Break Status: {breakStatusLabel}</span>
+      </button>}
       <span className="manager-avatar"><FaUserCircle /> {roleLabel}</span>
     </div> : null}
   </section>

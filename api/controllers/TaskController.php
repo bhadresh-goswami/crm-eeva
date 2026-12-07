@@ -1913,12 +1913,23 @@ public function downloadFile() {
             http_response_code(422);
             echo json_encode(["success" => false, "message" => $e->getMessage()]);
             return;
+        } catch (Throwable $e) {
+            LoggerService::logError('Daily report request failed', ['user_id' => (int)$user_id, 'error' => $e->getMessage()]);
+            $unavailable = $e instanceof PDOException && (string)$e->getCode() === '42S02';
+            http_response_code($unavailable ? 503 : 500);
+            echo json_encode([
+                'success' => false,
+                'message' => $unavailable
+                    ? 'Daily report delivery is unavailable. Ask an administrator to install the daily report database setup.'
+                    : 'Unable to prepare the report for delivery. Please try again.',
+            ]);
+            return;
         }
 
         echo json_encode([
             "success" => ($result['email_status'] ?? '') !== 'failed',
             "email_status" => $result['email_status'] ?? 'failed',
-            "email_error" => $result['email_error'] ?? null,
+            "email_error" => ($result['email_status'] ?? '') === 'failed' ? 'Email delivery failed. Ask an administrator to check the mail configuration.' : ($result['email_error'] ?? null),
             "message" => "Daily report processed",
         ]);
     }

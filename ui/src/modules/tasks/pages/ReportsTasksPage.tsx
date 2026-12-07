@@ -1,3 +1,4 @@
+import { taskTypeLabel } from '../../../utils/taskTypeLabels'
 import { useEffect, useMemo, useState } from 'react'
 import PageContainer from '../../../shared/components/PageContainer'
 import ManagerWorkspaceHeader from '../../../shared/components/ManagerWorkspaceHeader'
@@ -158,7 +159,7 @@ const ReportsTasksPage = () => {
               <select className="form-select" value={taskTypeId} onChange={(event) => setTaskTypeId(event.target.value)}>
                 <option value="">All Types</option>
                 {taskTypes.map((type) => (
-                  <option key={type.id} value={String(type.id)}>{type.name}</option>
+                  <option key={type.id} value={String(type.id)}>{taskTypeLabel(type.name, type.id)}</option>
                 ))}
               </select>
             </div>

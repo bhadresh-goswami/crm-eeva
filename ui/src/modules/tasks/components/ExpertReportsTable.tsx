@@ -1,3 +1,4 @@
+import { taskTypeLabel } from '../../../utils/taskTypeLabels'
 import { BsArrowDownUp, BsChatSquareText, BsEye } from 'react-icons/bs'
 import { formatEastern, formatIST } from '../../../utils/timezone'
 
@@ -149,7 +150,7 @@ const ExpertReportsTable = ({ items, loading, sortBy, onSort, onAddFeedback, onV
                     )}
                   </div>
                 </td>
-                <td className="text-nowrap">{row.task_date || '--'}</td><td className="text-nowrap">{row.expert_name || '--'}</td><td className="text-nowrap">{row.candidate_name || '--'}</td><td className="text-nowrap">{row.task_type || '--'}</td>
+                <td className="text-nowrap">{row.task_date || '--'}</td><td className="text-nowrap">{row.expert_name || '--'}</td><td className="text-nowrap">{row.candidate_name || '--'}</td><td className="text-nowrap">{taskTypeLabel(row.task_type) || '--'}</td>
                 <td className="text-nowrap"><span className={`badge ${statusBadge(row.status_name)}`}>{row.status_name || '--'}</span></td>
                 <td className="text-nowrap">{istTime}</td>
                 <td className="text-nowrap">{estTime}</td>
