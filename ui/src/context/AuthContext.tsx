@@ -196,23 +196,15 @@ export const AuthProvider = ({ children }: AuthProviderProps) => {
   }, [clearAuthState, token])
 
   const breakIn = useCallback(async () => {
-    try {
-      await apiRequest('/break-in', { method: 'POST' })
-      setSessionStatus('logged_in')
-      localStorage.setItem(SESSION_STATUS_STORAGE_KEY, 'logged_in')
-    } catch (error) {
-      throw error
-    }
+    await apiRequest('/break-out', { method: 'POST' })
+    setSessionStatus('logged_in')
+    localStorage.setItem(SESSION_STATUS_STORAGE_KEY, 'logged_in')
   }, [])
 
   const breakOut = useCallback(async () => {
-    try {
-      await apiRequest('/break-out', { method: 'POST' })
-      setSessionStatus('break')
-      localStorage.setItem(SESSION_STATUS_STORAGE_KEY, 'break')
-    } catch (error) {
-      throw error
-    }
+    await apiRequest('/break-in', { method: 'POST' })
+    setSessionStatus('break')
+    localStorage.setItem(SESSION_STATUS_STORAGE_KEY, 'break')
   }, [])
 
   useEffect(() => {
