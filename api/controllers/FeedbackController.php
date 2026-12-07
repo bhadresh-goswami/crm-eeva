@@ -85,7 +85,7 @@ class FeedbackController {
                 return;
             }
 
-            if (!FeedbackEligibility::isEligible((string)$taskContext['task_type'], (string)$taskContext['status_name'])) {
+            if (!FeedbackEligibility::isEligible((string)$taskContext['task_type'], (string)$taskContext['status_name'], (int)$taskContext['task_type_id'])) {
                 $conn->rollBack();
                 http_response_code(422);
                 echo json_encode([
@@ -107,7 +107,7 @@ class FeedbackController {
                 return;
             }
 
-            $insertData = $service->prepareCreate($data, (string)$taskContext['task_type']);
+            $insertData = $service->prepareCreate($data, FeedbackEligibility::templateKey((string)$taskContext['task_type'], (int)$taskContext['task_type_id']));
             $insertData['task_id'] = $taskId;
             $insertData['created_by'] = $createdByUserId;
             $insertData['created_by_id'] = $createdByUserId;

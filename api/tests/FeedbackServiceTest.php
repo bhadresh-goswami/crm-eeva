@@ -78,6 +78,19 @@ foreach ($taskTypeAliases as $databaseName => $canonicalName) {
 }
 
 assertSameValue(true, FeedbackEligibility::isEligible('Mock', 'Completed'), 'Completed Mock tasks require feedback');
+$renames = require dirname(__DIR__) . '/config/task_type_renames.php';
+foreach ($renames as $id => [$oldName, $newName, $templateKey]) {
+    assertSameValue($service->configurationFor($oldName), $service->configurationFor($newName), "ID {$id} keeps its questionnaire after rename");
+    assertSameValue($templateKey, FeedbackEligibility::templateKey('', $id), "ID {$id} resolves the template independently of its name");
+    assertSameValue(true, FeedbackEligibility::isEligible($newName, 'Completed', $id), "ID {$id} stays eligible after rename");
+    assertSameValue(false, FeedbackEligibility::isEligible($newName, 'Cancelled', $id), "ID {$id} remains ineligible when cancelled");
+    $feedback = ['task_type_id' => $id, 'overall' => 3.5];
+    $oldFeedback = $service->formatFeedback($feedback + ['task_type' => $oldName]);
+    $newFeedback = $service->formatFeedback($feedback + ['task_type' => $newName]);
+    assertSameValue($oldFeedback['visible_fields'], $newFeedback['visible_fields'], "ID {$id} keeps historical feedback fields");
+    assertSameValue($oldFeedback['overall'], $newFeedback['overall'], "ID {$id} keeps its stored score");
+}
+
 assertSameValue(false, FeedbackEligibility::isEligible('Demo', 'Completed'), 'Demo tasks do not require feedback');
 assertSameValue(false, FeedbackEligibility::isEligible('RUC', 'Cancelled'), 'Cancelled tasks do not require feedback');
 

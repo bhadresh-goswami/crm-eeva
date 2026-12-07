@@ -73,7 +73,7 @@ Inserted task values:
 - `client_id`: candidate's `client_id`
 - `candidate_id`: CRM candidate id found by `candidate_code`
 - `poc_id`: first active Client POC for the candidate's client
-- `task_type_id`: active `Interview Support - Google Doc` task type, falling back to first active interview task type
+- `task_type_id`: active task type configured by `EXTERNAL_INTERVIEW_TASK_TYPE_ID` (default ID 1, the historical integration type)
 - `status_id`: active `Pending` status
 - `title`: `interview_title`
 - `description`: source, candidate code, round, technology, timezone, and remarks

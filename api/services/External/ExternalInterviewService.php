@@ -157,12 +157,12 @@ class ExternalInterviewService {
     private function candidateByCode(string $code): ?array { return $this->fetchOne('SELECT * FROM candidates WHERE candidate_code = ? LIMIT 1', [$code]); }
 
     private function interviewTaskType(): ?array {
-        $configuredName = trim((string)($this->config['external_interview_task_type_name'] ?? 'Interview Support - Google Doc'));
-        if ($configuredName !== '') {
-            $taskType = $this->fetchOne('SELECT * FROM task_types WHERE status = ? AND LOWER(name) = LOWER(?) LIMIT 1', ['active', $configuredName]);
-            if ($taskType) return $taskType;
+        $taskTypeId = filter_var($this->config['external_interview_task_type_id'] ?? 1, FILTER_VALIDATE_INT);
+        if ($taskTypeId === false || $taskTypeId < 1) {
+            return null;
         }
-        return $this->fetchOne("SELECT * FROM task_types WHERE status = 'active' AND LOWER(name) LIKE '%interview%' ORDER BY id ASC LIMIT 1", []);
+
+        return $this->fetchOne("SELECT * FROM task_types WHERE status = 'active' AND id = ?", [$taskTypeId]);
     }
 
     private function fetchOne(string $sql, array $params): ?array {
