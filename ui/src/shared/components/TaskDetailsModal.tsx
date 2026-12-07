@@ -1,3 +1,4 @@
+import { taskTypeLabel } from '../../utils/taskTypeLabels'
 import type { ReactNode } from 'react'
 import AnimatedModal from './AnimatedModal'
 import TaskCommentsPanel from './TaskCommentsPanel'
@@ -112,7 +113,7 @@ const TaskDetailsModal = ({ isOpen, role, task, onClose, headerActions, comments
           <section className="task-details-modal__section row g-3">
             <div className="col-12"><h4 className="task-details-modal__section-title">Task Details</h4></div>
             <div className="task-details-modal__grid col-12">
-              <div className="task-details-modal__meta"><span className="task-details-modal__label">Support Type</span><span className="task-details-modal__value">{task.supportType || '—'}</span></div>
+              <div className="task-details-modal__meta"><span className="task-details-modal__label">Support Type</span><span className="task-details-modal__value">{taskTypeLabel(task.supportType) || '—'}</span></div>
               <div className="task-details-modal__meta"><span className="task-details-modal__label">Assigned To</span><span className="task-details-modal__value">{task.assignedTo || '—'}</span></div>
               <div className="task-details-modal__meta"><span className="task-details-modal__label">Assigned By</span><span className="task-details-modal__value">{task.assignedBy || '—'}</span></div>
               <div className="task-details-modal__meta"><span className="task-details-modal__label">Date (IST)</span><span className="task-details-modal__value">{dateIst}</span></div>

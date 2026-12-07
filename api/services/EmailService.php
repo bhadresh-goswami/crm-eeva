@@ -501,7 +501,7 @@ class EmailService
         ");
         $userStmt->execute([$userId]);
         $user = $userStmt->fetch(PDO::FETCH_ASSOC);
-        if (!$user || $user['status'] !== 'active' || $user['role'] !== 'technical expert') {
+        if (!$user || $user['status'] !== 'active' || !in_array(trim($user['role']), ['expert', 'technical expert'], true)) {
             return ['success' => true, 'email_status' => 'skipped', 'email_error' => 'not_active_technical_expert'];
         }
         if (!filter_var(trim((string)$user['email']), FILTER_VALIDATE_EMAIL)) {

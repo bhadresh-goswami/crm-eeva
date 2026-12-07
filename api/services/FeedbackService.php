@@ -69,6 +69,7 @@ class FeedbackService {
         }
 
         $response['task_type'] = $configuration['name'];
+        $response['task_type_name'] = $taskType;
         $response['visible_fields'] = $visibleDefinitions;
         $visibleCustomFields = array_intersect_key(
             $customFields,

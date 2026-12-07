@@ -1,3 +1,4 @@
+import { taskTypeLabel } from '../../../utils/taskTypeLabels'
 import { useEffect, useMemo, useState } from 'react'
 import { NavLink } from 'react-router-dom'
 import AnimatedModal from '../../../shared/components/AnimatedModal'
@@ -511,7 +512,7 @@ const ManagerDashboard = () => {
                   <td>{alertType}</td>
                   <td>{task.candidate || '—'}</td>
                   <td>{task.client || '—'}</td>
-                  <td>{task.supportType || task.title || '—'}</td>
+                  <td>{taskTypeLabel(task.supportType) || '—'}</td>
                   <td><StatusBadge status={task.status} /></td>
                   <td>{task.assignedToName || 'Unassigned'}</td>
                   <td>{task.dueDate?.slice(0, 10) || '—'}</td>

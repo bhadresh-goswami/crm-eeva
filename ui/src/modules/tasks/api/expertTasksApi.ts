@@ -118,9 +118,10 @@ export const endExpertTask = async (taskId: number, status: EndTaskStatus, comme
   window.dispatchEvent(new Event(RUNNING_TASK_CHANGED_EVENT))
 }
 
-export const sendDailyReportNow = async () => {
+export const sendDailyReportNow = async (reportDate: string) => {
   return apiRequest<{ success?: boolean; email_status?: 'sent' | 'failed' | 'skipped'; email_error?: string; message?: string }>('/expert/send-daily-report', {
     method: 'POST',
-    body: JSON.stringify({}),
+    body: JSON.stringify({ report_date: reportDate }),
+    suppressErrorToast: true,
   })
 }

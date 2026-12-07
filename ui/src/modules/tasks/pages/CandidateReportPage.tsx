@@ -1,3 +1,4 @@
+import { legacyTaskTypeName, taskTypeLabel } from '../../../utils/taskTypeLabels'
 import { useEffect, useMemo, useState } from 'react'
 import { BsArrowClockwise, BsBoxArrowUpRight, BsCalendar3, BsChevronDown, BsDownload, BsInfoCircle, BsSearch, BsSliders } from 'react-icons/bs'
 import PageContainer from '../../../shared/components/PageContainer'
@@ -31,7 +32,7 @@ const ratingAverage = (tasks: ExpertTaskItem[]) => {
   return ratings.length ? ratings.reduce((sum, rating) => sum + rating, 0) / ratings.length : null
 }
 
-const isInterviewType = (name: string) => /interview|\bmock\b/i.test(name)
+const isInterviewType = (name: string) => /interview|\bmock\b/i.test(legacyTaskTypeName(name))
 
 const outcomeRate = (tasks: ExpertTaskItem[]) => {
   const outcomes = tasks.filter((task) => /success|reject/i.test(task.status_name))
@@ -128,7 +129,7 @@ const CandidateReportPage = () => {
   const openType = (type: TaskTypeSummary) => { setSelectedType(type); setSelectedCandidate(null); setModalPage(1) }
   const openCandidate = (candidate: CandidateSummary) => { setSelectedCandidate(candidate); setSelectedType(null); setModalPage(1) }
   const exportCsv = () => {
-    const header = ['Candidate', 'Total Tasks', ...taskTypes.map((type) => type.name), 'Average Rating']
+    const header = ['Candidate', 'Total Tasks', ...taskTypes.map((type) => taskTypeLabel(type.name)), 'Average Rating']
     const csv = [header, ...candidates.map((candidate) => [candidate.name, candidate.tasks.length, ...taskTypes.map((type) => candidate.counts[type.name] ?? 0), formatRating(candidate.averageRating)])]
       .map((line) => line.map((value) => `"${String(value).replaceAll('"', '""')}"`).join(',')).join('\n')
     const link = document.createElement('a'); link.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv' })); link.download = 'candidate-report.csv'; link.click(); URL.revokeObjectURL(link.href)
@@ -156,25 +157,25 @@ const CandidateReportPage = () => {
         {error ? <div className="candidate-report__error"><strong>Unable to load Candidate Report.</strong><button type="button" onClick={() => void load()}>Retry</button></div> : <>
           <h3>Performance by Task Type</h3>
           {loading ? <div className="candidate-report__grid">{Array.from({ length: 8 }, (_, index) => <div className="candidate-report__card skeleton" key={index} />)}</div> : taskTypes.length ? <div className="candidate-report__grid">{taskTypes.map((type) => <article className="candidate-report__card" key={type.name}>
-            <div className="candidate-report__card-title"><span>{type.name.slice(0, 1).toUpperCase()}</span><strong>{type.name}</strong></div>
+            <div className="candidate-report__card-title"><span>{taskTypeLabel(type.name).slice(0, 1).toUpperCase()}</span><strong>{taskTypeLabel(type.name)}</strong></div>
             <div className="candidate-report__metrics"><div><strong>{type.count}</strong><small>Tasks</small></div>{type.successApplicable && <div><small>Interview Success</small><strong className="success">{formatSuccess(type.successRate)}</strong></div>}<div><small>Avg. Rating</small><strong>{formatRating(type.averageRating)}</strong></div></div>
             <button type="button" onClick={() => openType(type)}>View More <span>→</span></button>
           </article>)}</div> : <div className="candidate-report__empty">No task performance data found for the selected filters.</div>}
           <p className="candidate-report__note"><BsInfoCircle /> Interview Success is calculated only for task types that have an applicable interview outcome.</p>
 
           <div className="candidate-report__summary-heading"><h3>Candidate Performance Summary</h3></div>
-          <div className="candidate-report__table-wrap"><table><thead><tr><th>#</th><th>Candidate</th><th>Total Tasks</th>{taskTypes.map((type) => <th key={type.name}>{type.name}</th>)}<th>Avg. Rating</th><th>View</th></tr></thead>
+          <div className="candidate-report__table-wrap"><table><thead><tr><th>#</th><th>Candidate</th><th>Total Tasks</th>{taskTypes.map((type) => <th key={type.name}>{taskTypeLabel(type.name)}</th>)}<th>Avg. Rating</th><th>View</th></tr></thead>
             <tbody>{loading ? Array.from({ length: 5 }, (_, index) => <tr className="skeleton-row" key={index}><td colSpan={taskTypes.length + 5} /></tr>) : shownCandidates.length ? shownCandidates.map((candidate, index) => <tr key={candidate.name}><td>{(page - 1) * pageSize + index + 1}</td><td><strong>{candidate.name}</strong></td><td>{candidate.tasks.length}</td>{taskTypes.map((type) => <td key={type.name}>{candidate.counts[type.name] ?? 0}</td>)}<td>{formatRating(candidate.averageRating)}</td><td><button type="button" onClick={() => openCandidate(candidate)}>View</button></td></tr>) : <tr><td colSpan={taskTypes.length + 5}>No candidate performance data found for the selected filters.</td></tr>}</tbody></table></div>
           {!loading && <Pagination page={page} total={candidates.length} pageSize={pageSize} noun="candidates" onPage={setPage} onPageSize={(size) => { setPageSize(size); setPage(1) }} />}
         </>}
       </section>
 
-      <AnimatedModal isOpen={Boolean(selectedType || selectedCandidate)} title={selectedType ? `${selectedType.name} — Task Details` : 'Candidate Performance Details'} onClose={() => { setSelectedType(null); setSelectedCandidate(null) }} size="xl" cardClassName="candidate-report__modal">
-        <div className="candidate-report__modal-header"><div><h2>{selectedType ? `${selectedType.name} — Task Details` : selectedCandidate?.name}</h2>{selectedCandidate && <p>Candidate Performance Details</p>}</div><button aria-label="Close" onClick={() => { setSelectedType(null); setSelectedCandidate(null) }}>×</button></div>
+      <AnimatedModal isOpen={Boolean(selectedType || selectedCandidate)} title={selectedType ? `${taskTypeLabel(selectedType.name)} — Task Details` : 'Candidate Performance Details'} onClose={() => { setSelectedType(null); setSelectedCandidate(null) }} size="xl" cardClassName="candidate-report__modal">
+        <div className="candidate-report__modal-header"><div><h2>{selectedType ? `${taskTypeLabel(selectedType.name)} — Task Details` : selectedCandidate?.name}</h2>{selectedCandidate && <p>Candidate Performance Details</p>}</div><button aria-label="Close" onClick={() => { setSelectedType(null); setSelectedCandidate(null) }}>×</button></div>
         <div className="candidate-report__modal-body">
           <div className="candidate-report__modal-stats"><div><small>Total Tasks</small><strong>{modalTasks.length}</strong></div><div><small>Average Rating</small><strong>{formatRating(ratingAverage(modalTasks))}</strong></div>{(selectedType?.successApplicable || selectedCandidate) && <div><small>Interview Success</small><strong>{formatSuccess(selectedType ? selectedType.successRate : selectedCandidate?.successRate ?? null)}</strong></div>}</div>
           {selectedCandidate && <div className="candidate-report__breakdown"><h3>Task Breakdown</h3>{Object.entries(selectedCandidate.counts).map(([name, count]) => <span key={name}><span>{name}</span><strong>{count}</strong></span>)}</div>}
-          <h3>Task History</h3><div className="candidate-report__table-wrap"><table><thead><tr><th>Task ID</th><th>Date</th>{selectedType && <th>Candidate</th>}<th>Task Type</th><th>Rating</th><th>Result</th><th>Action</th></tr></thead><tbody>{shownModalTasks.length ? shownModalTasks.map((task) => <tr key={task.task_id}><td>TAS-{task.task_id}</td><td>{formatDate(task.due_date)}</td>{selectedType && <td>{task.candidate_name || dash}</td>}<td>{task.task_type || dash}</td><td>{task.feedback_overall > 0 ? Number(task.feedback_overall).toFixed(2) : dash}</td><td>{isInterviewType(task.task_type) && /success|reject/i.test(task.status_name) ? task.status_name : dash}</td><td><button type="button" onClick={() => setDetailTask(task)}>View <BsBoxArrowUpRight /></button></td></tr>) : <tr><td colSpan={selectedType ? 7 : 6}>No tasks found.</td></tr>}</tbody></table></div>
+          <h3>Task History</h3><div className="candidate-report__table-wrap"><table><thead><tr><th>Task ID</th><th>Date</th>{selectedType && <th>Candidate</th>}<th>Task Type</th><th>Rating</th><th>Result</th><th>Action</th></tr></thead><tbody>{shownModalTasks.length ? shownModalTasks.map((task) => <tr key={task.task_id}><td>TAS-{task.task_id}</td><td>{formatDate(task.due_date)}</td>{selectedType && <td>{task.candidate_name || dash}</td>}<td>{taskTypeLabel(task.task_type) || dash}</td><td>{task.feedback_overall > 0 ? Number(task.feedback_overall).toFixed(2) : dash}</td><td>{isInterviewType(task.task_type) && /success|reject/i.test(task.status_name) ? task.status_name : dash}</td><td><button type="button" onClick={() => setDetailTask(task)}>View <BsBoxArrowUpRight /></button></td></tr>) : <tr><td colSpan={selectedType ? 7 : 6}>No tasks found.</td></tr>}</tbody></table></div>
           <Pagination page={modalPage} total={modalTasks.length} pageSize={modalPageSize} noun="tasks" onPage={setModalPage} onPageSize={(size) => { setModalPageSize(size); setModalPage(1) }} />
         </div>
       </AnimatedModal>

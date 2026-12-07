@@ -16,11 +16,10 @@ type HeaderProps = {
 }
 
 const Header = ({ onMenuToggle }: HeaderProps) => {
-  const { user, sessionStatus, breakIn, breakOut, logout } = useAuth()
+  const { user, sessionStatus, logout } = useAuth()
   const location = useLocation()
   const { showToast, showConfirm } = useAlert()
   const [isSubmitting, setIsSubmitting] = useState(false)
-  const [error, setError] = useState<string | null>(null)
   const [redirectToLogin, setRedirectToLogin] = useState(false)
   const [isPasswordModalOpen, setIsPasswordModalOpen] = useState(false)
   const [passwordSubmitError, setPasswordSubmitError] = useState<string | null>(null)
@@ -28,36 +27,7 @@ const Header = ({ onMenuToggle }: HeaderProps) => {
 
   if (!user) return null
 
-  const isLoggedIn = sessionStatus === 'logged_in'
-  const isOnBreak = sessionStatus === 'break'
-  const isLoggedOut = sessionStatus === 'logged_out'
   const isTechnicalExpert = ['expert', 'technical expert'].includes(String(user.role).trim().toLowerCase()) && location.pathname === '/expert/dashboard'
-
-  const handleBreakIn = async () => {
-    setError(null)
-    setIsSubmitting(true)
-    try {
-      await breakIn()
-      showToast({ type: 'success', message: 'Session marked as logged in.' })
-    } catch {
-      setError('Unable to mark session as logged in. Please try again.')
-    } finally {
-      setIsSubmitting(false)
-    }
-  }
-
-  const handleBreakOut = async () => {
-    setError(null)
-    setIsSubmitting(true)
-    try {
-      await breakOut()
-      showToast({ type: 'info', message: 'Session marked as break.' })
-    } catch {
-      setError('Unable to mark session as break. Please try again.')
-    } finally {
-      setIsSubmitting(false)
-    }
-  }
 
   const handleLogout = async () => {
     showConfirm({
@@ -66,7 +36,6 @@ const Header = ({ onMenuToggle }: HeaderProps) => {
       confirmText: 'Logout',
       cancelText: 'Cancel',
       onConfirm: async () => {
-        setError(null)
         setIsSubmitting(true)
         try {
           await logout()
@@ -121,16 +90,10 @@ const Header = ({ onMenuToggle }: HeaderProps) => {
         </div>
 
         <div className="header__actions" aria-label="Session controls">
-          <button className="header__icon-btn" type="button" aria-label="Notifications">🔔</button>
-          <button className="header__icon-btn" type="button" aria-label="Settings">⚙️</button>
-          {isTechnicalExpert ? <span className={`header__break-status header__break-status--${isOnBreak ? 'break' : 'active'}`}>Break Status: {isOnBreak ? 'On Break' : isLoggedOut ? 'Logged Out' : 'Active'}</span> : null}
-          <button className="button" onClick={handleBreakIn} disabled={isSubmitting || isLoggedIn || isLoggedOut}>Break In</button>
-          <button className="button" onClick={handleBreakOut} disabled={isSubmitting || isOnBreak || isLoggedOut}>Break Out</button>
           <button className="button" onClick={() => setIsPasswordModalOpen(true)} disabled={isSubmitting}>Change Password</button>
           <button className="button button--danger" onClick={handleLogout} disabled={isSubmitting}>Logout</button>
         </div>
       </header>
-      {error ? <p className="auth-card__error">{error}</p> : null}
 
       <ChangePasswordModal
         isOpen={isPasswordModalOpen}
