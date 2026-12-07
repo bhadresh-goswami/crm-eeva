@@ -9,7 +9,6 @@
 
 /* Sprint 6.1.1(a): dashboard-only containment and responsive overflow fixes. */
 body:has(.expert-dashboard) .app-layout,
-body:has(.expert-dashboard) .main-content,
 body:has(.expert-dashboard) .page-container,
 .expert-dashboard,
 .expert-dashboard > *,
