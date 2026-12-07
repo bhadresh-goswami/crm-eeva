@@ -1,11 +1,11 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useMemo, useState } from 'react'
 import { NavLink, useLocation } from 'react-router-dom'
 import { useAuth } from '../../context/AuthContext'
 import { roleDashboardPath } from '../../routes/roleDashboard'
 
 type SidebarProps = {
   isOpen: boolean
-  onClose: () => void
+  onNavigate: () => void
 }
 
 type IconName = 'dashboard' | 'tasks' | 'payment' | 'invoices' | 'reports' | 'clients' | 'poc' | 'candidates' | 'users' | 'settings'
@@ -31,15 +31,10 @@ const Icon = ({ name }: { name: IconName }) => (
   </svg>
 )
 
-const Sidebar = ({ isOpen, onClose }: SidebarProps) => {
+const Sidebar = ({ isOpen, onNavigate }: SidebarProps) => {
   const { user } = useAuth()
-  const location = useLocation()
-  const [isReportsOpen, setIsReportsOpen] = useState(false)
-  const [isManageOpen, setIsManageOpen] = useState(false)
-  const [isInvoiceOpen, setIsInvoiceOpen] = useState(false)
-  const reportsRef = useRef<HTMLDivElement | null>(null)
-  const manageRef = useRef<HTMLDivElement | null>(null)
-  const invoiceRef = useRef<HTMLDivElement | null>(null)
+  const { pathname } = useLocation()
+  const [expanded, setExpanded] = useState<Record<string, boolean>>({})
 
   const sections = useMemo<MenuSection[]>(() => {
     if (!user) return []
@@ -49,7 +44,9 @@ const Sidebar = ({ isOpen, onClose }: SidebarProps) => {
         { title: 'Main', items: [
           { label: 'Dashboard', to: roleDashboardPath.manager, icon: 'dashboard' },
           { label: 'Tasks', to: '/tasks', icon: 'tasks' },
-          { label: 'Invoice', to: '/invoices', icon: 'invoices' },
+        ] },
+        { title: 'Billing', items: [
+          { label: 'Invoices', to: '/invoices', icon: 'invoices' },
           { label: 'Payment Correction', to: '/tasks/payment-correction', icon: 'payment' },
         ] },
         { title: 'Manage', items: [
@@ -122,7 +119,7 @@ const Sidebar = ({ isOpen, onClose }: SidebarProps) => {
       },
     ]
 
-    if (user.role !== 'expert') {
+    if (user.role === 'coordinator') {
       sections.push({
         title: 'CRM',
         items: [
@@ -143,132 +140,60 @@ const Sidebar = ({ isOpen, onClose }: SidebarProps) => {
     return sections
   }, [user])
 
-  if (!user) return null
-  const allItems = sections.flatMap((section) => section.items)
-  const reportsItems = allItems.filter((item) => item.to.startsWith('/reports') || item.to.startsWith('/manager/reports'))
-  const orderedLabels = user.role === 'manager' ? ['Dashboard', 'Tasks', 'Invoice'] : ['Dashboard', 'Tasks', 'Task Feedback', 'Payment Correction', 'Invoices', 'Clients', 'POC', 'Candidates']
-  const manageItems = user.role === 'manager' ? allItems.filter((item) => ['Client', 'POC', 'Candidates'].includes(item.label)) : []
-  const invoiceItems = user.role === 'manager' ? allItems.filter((item) => ['Payment Correction', 'Invoice'].includes(item.label)) : []
-  const primaryItems = orderedLabels
-    .map((label) => allItems.find((item) => item.label === label))
-    .filter((item): item is MenuItem => Boolean(item))
+  const matchesPath = ({ to }: MenuItem) => pathname === to || (
+    to !== '/tasks' && pathname.startsWith(`${to}/`)
+  )
 
-  const isReportsActive = reportsItems.some((item) => location.pathname === item.to)
-  const isManageActive = manageItems.some((item) => location.pathname === item.to)
-  const isInvoiceActive = invoiceItems.some((item) => location.pathname === item.to)
-
-  useEffect(() => {
-    const handleClickOutside = (event: MouseEvent) => {
-      if (reportsRef.current && !reportsRef.current.contains(event.target as Node)) setIsReportsOpen(false)
-      if (manageRef.current && !manageRef.current.contains(event.target as Node)) setIsManageOpen(false)
-      if (invoiceRef.current && !invoiceRef.current.contains(event.target as Node)) setIsInvoiceOpen(false)
-    }
-    document.addEventListener('mousedown', handleClickOutside)
-    return () => document.removeEventListener('mousedown', handleClickOutside)
-  }, [])
-
-  useEffect(() => {
-    setIsReportsOpen(false)
-    setIsManageOpen(false)
-    setIsInvoiceOpen(false)
-    onClose()
-  }, [location.pathname, onClose])
-
-
-  useEffect(() => {
-    const observer = new MutationObserver(() => {
-      if (document.querySelector('.modal-overlay, .modal.d-block, .invoice-modal-backdrop, .alert-modal-backdrop')) {
-        setIsReportsOpen(false)
-        setIsManageOpen(false)
-        setIsInvoiceOpen(false)
-      }
-    })
-    observer.observe(document.body, { childList: true, subtree: true })
-    return () => observer.disconnect()
-  }, [])
+  const renderLink = (item: MenuItem) => (
+    <NavLink
+      key={item.to}
+      to={item.to}
+      end={item.to === '/tasks'}
+      className={({ isActive }) => `menu-item${isActive ? ' sidebar__link--active' : ''}`}
+    >
+      <Icon name={item.icon} />
+      <span>{item.label}</span>
+    </NavLink>
+  )
 
   return (
-    <>
-      <nav className="top-nav" aria-label="Role navigation">
-        <div className="top-nav__scroller">
-          {primaryItems.filter((item) => item.label !== 'Invoice').map((item) => (
-            <NavLink key={item.to} to={item.to} className={({ isActive }) => `menu-item ${isActive ? 'sidebar__link--active' : ''}`}>
-              <Icon name={item.icon} />
-              <span className="menu-label">{item.label}</span>
-            </NavLink>
-          ))}
-          {invoiceItems.length > 0 ? (
-            <div ref={invoiceRef} className="top-nav__dropdown" onMouseEnter={() => setIsInvoiceOpen(true)} onMouseLeave={() => setIsInvoiceOpen(false)}>
-              <button type="button" className={`menu-item top-nav__dropdown-trigger ${isInvoiceActive ? 'sidebar__link--active' : ''}`} onClick={() => setIsInvoiceOpen((prev) => !prev)} aria-expanded={isInvoiceOpen}>
-                <Icon name="invoices" />
-                <span className="menu-label">Invoice</span>
-                <span className="top-nav__caret">▾</span>
-              </button>
-              {isInvoiceOpen ? (
-                <div className="top-nav__dropdown-menu">
-                  {invoiceItems.map((item) => (
-                    <NavLink key={item.to} to={item.to} className={({ isActive }) => `top-nav__dropdown-item ${isActive ? 'top-nav__dropdown-item--active' : ''}`}>{item.label === 'Invoice' ? 'Manage Invoice' : item.label}</NavLink>
-                  ))}
-                </div>
-              ) : null}
-            </div>
-          ) : null}
+    <aside id="workspace-navigation" className="workspace-sidebar" hidden={!isOpen}>
+      <div className="workspace-sidebar__brand">
+        <span>CRM EEVA</span>
+        <small>Training &amp; Task Management</small>
+      </div>
+      <nav aria-label="Workspace navigation" onClick={(event) => {
+        if (event.target instanceof Element && event.target.closest('a')) onNavigate()
+      }}>
+        {sections.map(({ title, items }) => {
+          const active = items.some(matchesPath)
+          const open = expanded[title] ?? active
+          const groupId = `workspace-menu-${title.toLowerCase()}`
 
-          {manageItems.length > 0 ? (
-            <div ref={manageRef} className="top-nav__dropdown" onMouseEnter={() => setIsManageOpen(true)} onMouseLeave={() => setIsManageOpen(false)}>
-              <button type="button" className={`menu-item top-nav__dropdown-trigger ${isManageActive ? 'sidebar__link--active' : ''}`} onClick={() => setIsManageOpen((prev) => !prev)} aria-expanded={isManageOpen}>
-                <Icon name="clients" />
-                <span className="menu-label">Manage</span>
-                <span className="top-nav__caret">▾</span>
-              </button>
-              {isManageOpen ? (
-                <div className="top-nav__dropdown-menu">
-                  {manageItems.map((item) => (
-                    <NavLink key={item.to} to={item.to} className={({ isActive }) => `top-nav__dropdown-item ${isActive ? 'top-nav__dropdown-item--active' : ''}`}>{item.label}</NavLink>
-                  ))}
-                </div>
-              ) : null}
+          return (
+            <div className="workspace-sidebar__section" key={title}>
+              {title === 'Main' ? items.map(renderLink) : (
+                <>
+                  <button
+                    type="button"
+                    className={`workspace-sidebar__group-toggle${active ? ' is-active' : ''}`}
+                    aria-expanded={open}
+                    aria-controls={groupId}
+                    onClick={() => setExpanded((current) => ({ ...current, [title]: !open }))}
+                  >
+                    <span>{title}</span>
+                    <span aria-hidden="true">{open ? '−' : '+'}</span>
+                  </button>
+                  <div className="workspace-sidebar__subnav" id={groupId} hidden={!open}>
+                    {items.map(renderLink)}
+                  </div>
+                </>
+              )}
             </div>
-          ) : null}
-          {reportsItems.length > 0 ? (
-            <div ref={reportsRef} className="top-nav__dropdown" onMouseEnter={() => setIsReportsOpen(true)} onMouseLeave={() => setIsReportsOpen(false)}>
-              <button type="button" className={`menu-item top-nav__dropdown-trigger ${isReportsActive ? 'sidebar__link--active' : ''}`} onClick={() => setIsReportsOpen((prev) => !prev)} aria-expanded={isReportsOpen}>
-                <Icon name="reports" />
-                <span className="menu-label">Reports</span>
-                <span className="top-nav__caret">▾</span>
-              </button>
-              {isReportsOpen ? (
-                <div className="top-nav__dropdown-menu">
-                  {reportsItems.map((item) => (
-                    <NavLink key={item.to} to={item.to} className={({ isActive }) => `top-nav__dropdown-item ${isActive ? 'top-nav__dropdown-item--active' : ''}`}>
-                      <span>{item.label}</span>
-                    </NavLink>
-                  ))}
-                </div>
-              ) : null}
-            </div>
-          ) : null}
-        </div>
+          )
+        })}
       </nav>
-
-      <aside className={`mobile-nav-drawer ${isOpen ? 'mobile-nav-drawer--open' : 'mobile-nav-drawer--closed'}`} aria-label="Mobile role navigation">
-        <div className="sidebar__group-links">
-          {primaryItems.map((item) => (
-            <NavLink key={item.to} to={item.to} className={({ isActive }) => `menu-item ${isActive ? 'sidebar__link--active' : ''}`}>
-              <Icon name={item.icon} />
-              <span className="menu-label">{item.label}</span>
-            </NavLink>
-          ))}
-          {reportsItems.map((item) => (
-            <NavLink key={item.to} to={item.to} className={({ isActive }) => `menu-item ${isActive ? 'sidebar__link--active' : ''}`}>
-              <Icon name="reports" />
-              <span className="menu-label">{item.label}</span>
-            </NavLink>
-          ))}
-        </div>
-      </aside>
-      {isOpen ? <button type="button" className="sidebar-backdrop" onClick={onClose} aria-label="Close navigation" /> : null}
-    </>
+    </aside>
   )
 }
 

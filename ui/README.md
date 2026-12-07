@@ -84,3 +84,15 @@ try_files $uri $uri/ /index.html;
 ```
 
 The React router already handles unmatched client routes by redirecting to `/404`.
+
+## Run against a local CRM API
+
+In the API process, set the database connection with `DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USER`, and `DB_PASSWORD`. The API reads its process environment and the server-side `.env` files described in the repository's `.env.example`. Keep database credentials on the API server.
+
+For a local PHP API listening on port 9000, start Vite from this directory:
+
+```sh
+VITE_API_BASE_URL=/api API_PROXY_TARGET=http://127.0.0.1:9000 npm run dev
+```
+
+Run PHP with the repository API router and the PDO MySQL driver. Use the hostname reachable from the PHP process for MySQL, which may be a container service name. Setting `VITE_API_BASE_URL` to a full URL also works for hosted API deployments. Restart Vite after changing its environment.

@@ -12,10 +12,11 @@ const sessionStatusLabel: Record<'logged_in' | 'break' | 'logged_out', string> =
 }
 
 type HeaderProps = {
+  menuOpen: boolean
   onMenuToggle: () => void
 }
 
-const Header = ({ onMenuToggle }: HeaderProps) => {
+const Header = ({ menuOpen, onMenuToggle }: HeaderProps) => {
   const { user, sessionStatus, logout } = useAuth()
   const location = useLocation()
   const { showToast, showConfirm } = useAlert()
@@ -82,7 +83,7 @@ const Header = ({ onMenuToggle }: HeaderProps) => {
     <>
       <header className={`header${isTechnicalExpert ? ' header--expert-compact' : ''}`}>
         <div className="header__identity">
-          <button type="button" className="header__menu" onClick={onMenuToggle} aria-label="Toggle sidebar">☰</button>
+          <button type="button" id="workspace-menu-toggle" className="header__menu" onClick={onMenuToggle} aria-expanded={menuOpen} aria-controls="workspace-navigation" aria-label={menuOpen ? 'Hide navigation' : 'Show navigation'}>☰</button>
           <div>
             <h1 className="header__title">Welcome, {user.name}</h1>
             <p className="header__meta">{user.role} • {sessionStatusLabel[sessionStatus]}</p>
