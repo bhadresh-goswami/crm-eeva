@@ -51,7 +51,7 @@ const LoginPage = () => {
   return (
     <div className="auth-page">
       <form className="auth-card" onSubmit={onSubmit}>
-        <h1 className="auth-card__title">CRM Login</h1>
+        <h1 className="auth-card__title d-flex align-items-center gap-2"><img src="/trainingflow-mark.svg" alt="" width={36} height={36} />TrainingFlow CRM</h1>
         <label className="auth-card__field">
           Email
           <input

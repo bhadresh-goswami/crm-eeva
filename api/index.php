@@ -259,7 +259,8 @@ elseif ($uri === "/dashboard/tasks") {
 
 elseif ($uri === "/dashboard/tasks-by-status") {
     authorize($user,['admin','manager','coordinator','expert','expertlead']);
-    (new DashboardController())->tasksByStatus();
+    (new DashboardController())->tasksByStatus(($_GET['manager_sections'] ?? '') === '1'
+        && in_array($user['role'], ['admin', 'manager'], true));
 }
 elseif ($uri === "/tasks/filter-options" && $method === "GET") {
     authorize($user,['admin','manager','coordinator','expert','technical expert','expertlead','technical lead']);
@@ -284,6 +285,16 @@ elseif ($uri === "/dashboard/experts") {
 elseif ($uri === "/dashboard/available-experts") {
     authorize($user,['admin','manager','coordinator']);
     (new DashboardController())->availableExperts();
+}
+
+elseif ($uri === "/dashboard/manager-expert-sessions" && $method === "GET") {
+    authorize($user, ['admin', 'manager']);
+    (new DashboardController())->managerExpertSessions();
+}
+
+elseif ($uri === "/dashboard/manager-revenue" && $method === "GET") {
+    authorize($user, ['admin', 'manager']);
+    (new DashboardController())->managerRevenue();
 }
 
 elseif ($uri === "/dashboard/assign-task") {

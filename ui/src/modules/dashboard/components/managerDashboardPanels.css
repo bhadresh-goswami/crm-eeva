@@ -1,0 +1,20 @@
+.manager-dashboard-tabs { display: flex; flex-wrap: wrap; gap: 8px; }
+.manager-dashboard-tab-panel { display: grid; gap: 16px; min-width: 0; }
+.manager-dashboard-tab-panel[hidden] { display: none; }
+.manager-dashboard-metrics { display: grid; grid-template-columns: repeat(auto-fit, minmax(142px, 1fr)); gap: 12px; }
+.manager-dashboard-metric { gap: 6px; }
+.manager-dashboard-metric strong { font-size: 1.45rem; overflow-wrap: anywhere; }
+.manager-dashboard-columns { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; align-items: start; }
+.manager-dashboard-panel { min-width: 0; display: grid; gap: 12px; }
+.manager-dashboard-panel h2 { font-size: 1.1rem; margin: 0; }
+.manager-dashboard-panel-heading { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; }
+.manager-dashboard-scroll { max-height: 28rem; }
+.manager-dashboard-scroll .manager-task-table { min-width: 0; }
+.manager-dashboard-task-link { background: none; border: 0; padding: 0; font: inherit; color: inherit; text-decoration: underline; text-align: left; }
+.manager-dashboard-filters { display: flex; flex-wrap: wrap; gap: 12px; align-items: end; }
+.manager-dashboard-filters label, .manager-revenue-period label { display: grid; gap: 4px; }
+.manager-revenue-period { display: grid; gap: 6px; }
+.manager-revenue-period meter { width: 100%; height: 0.85rem; accent-color: var(--crm-primary); }
+@media (max-width: 1200px) {
+  .manager-dashboard-columns { grid-template-columns: minmax(0, 1fr); }
+}

@@ -1,5 +1,6 @@
+import { formatEastern } from '../../../utils/timezone'
 import { taskTypeLabel } from '../../../utils/taskTypeLabels'
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useState, type KeyboardEvent } from 'react'
 import { NavLink } from 'react-router-dom'
 import AnimatedModal from '../../../shared/components/AnimatedModal'
 import TaskDetailsModal from '../../../shared/components/TaskDetailsModal'
@@ -9,29 +10,22 @@ import ManagerWorkspaceHeader from '../../../shared/components/ManagerWorkspaceH
 import {
   assignManagerTask,
   getManagerAvailableExperts,
-  getManagerDashboardSummary,
   getManagerTasksByStatus,
   type DashboardExpert,
-  type DashboardSummary,
   type DashboardTask,
   type ManagerTaskStatus,
 } from '../api/dashboardApi'
-import { getTasksLastUpdate } from '../../tasks/api/tasksApi'
-import { FaChartLine, FaCheckCircle, FaClock, FaDownload, FaEye, FaFile, FaPlus, FaRedo, FaRupeeSign, FaSearch, FaUserPlus } from 'react-icons/fa'
-import KPIStatCard from '../../../components/dashboard/KPIStatCard'
+import { getTaskDetail } from '../../tasks/api/tasksApi'
+import { FaClock, FaEye, FaFile, FaPlus, FaRedo, FaSearch, FaUserPlus } from 'react-icons/fa'
 import StatusBadge from '../../../components/dashboard/StatusBadge'
-import PendingFeedbackOverview from '../../tasks/components/PendingFeedbackOverview'
+import { easternDate, ManagerFeedbackDue, ManagerLiveWorkload, ManagerRevenue, taskSchedule } from '../components/ManagerDashboardPanels'
 
-const defaultSummary: DashboardSummary = {
-  totalTasks: 0,
-  pendingTasks: 0,
-  assignedTasks: 0,
-  completedTasks: 0,
-  cancelledTasks: 0,
-  totalClients: 0,
-  expertsPresent: 0,
-  expertsTotal: 0,
-}
+const dashboardTabs = [
+  { id: 'workload', label: 'Live Workload' },
+  { id: 'revenue', label: 'Revenue' },
+  { id: 'status', label: 'Task Status' },
+] as const
+type DashboardTab = typeof dashboardTabs[number]['id']
 
 const tabLabels: Record<ManagerTaskStatus, string> = {
   pending: 'Pending',
@@ -41,36 +35,21 @@ const tabLabels: Record<ManagerTaskStatus, string> = {
   cancelled: 'Cancelled',
 }
 
-const formatToAmPm = (value?: string) => {
-  if (!value) return '—'
-  const normalized = value.length >= 5 ? value.slice(0, 5) : value
-  const date = new Date(`1970-01-01T${normalized}:00`)
-  if (Number.isNaN(date.getTime())) return normalized
-  return date.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: true })
-}
-
-
-
-
 const isOverdueTask = (task: DashboardTask) => {
-  if (!task.dueDate) return false
-  const due = new Date(task.dueDate.slice(0, 10))
-  const today = new Date()
-  due.setHours(0, 0, 0, 0)
-  today.setHours(0, 0, 0, 0)
-  return due < today && !['completed', 'cancelled'].includes(task.status)
+  if (['completed', 'cancelled'].includes(task.status)) return false
+  const { start, end } = taskSchedule(task)
+  return end ? end.getTime() < Date.now() : Boolean(start && easternDate(start) < easternDate(new Date()))
 }
 
 const ManagerDashboard = () => {
   const { showToast, showAlert } = useAlert()
-  const [summaryData, setSummaryData] = useState<DashboardSummary>(defaultSummary)
-  const [tasksData, setTasksData] = useState<DashboardTask[]>([])
+  const [dashboardTab, setDashboardTab] = useState<DashboardTab>('workload')
   const [liveTasks, setLiveTasks] = useState<DashboardTask[]>([])
   const [activeTab, setActiveTab] = useState<ManagerTaskStatus>('pending')
-  const [loadingSummary, setLoadingSummary] = useState<boolean>(true)
-  const [loadingTasks, setLoadingTasks] = useState<boolean>(true)
-  const [summaryError, setSummaryError] = useState<string | null>(null)
+  const [feedbackDue, setFeedbackDue] = useState(false)
+  const [loadingTasks, setLoadingTasks] = useState(true)
   const [tasksError, setTasksError] = useState<string | null>(null)
+  const tasksData = useMemo(() => liveTasks.filter(task => task.status === activeTab), [liveTasks, activeTab])
 
   const [assigningTask, setAssigningTask] = useState<DashboardTask | null>(null)
   const [availableExperts, setAvailableExperts] = useState<DashboardExpert[]>([])
@@ -82,7 +61,6 @@ const ManagerDashboard = () => {
 
   const [detailTask, setDetailTask] = useState<DashboardTask | null>(null)
   const [isAlertsModalOpen, setIsAlertsModalOpen] = useState(false)
-  const [lastKnownTaskUpdate, setLastKnownTaskUpdate] = useState<string | null>(null)
   const [search, setSearch] = useState('')
   const [companyFilter, setCompanyFilter] = useState('')
   const [expertFilter, setExpertFilter] = useState('')
@@ -90,82 +68,31 @@ const ManagerDashboard = () => {
   const [page, setPage] = useState(1)
   const [pageSize, setPageSize] = useState(10)
 
-  const loadSummary = async () => {
+  const loadLiveTasks = async (signal?: AbortSignal, initial = false) => {
+    if (initial) setLoadingTasks(true)
     try {
-      setLoadingSummary(true)
-      setSummaryError(null)
-      const response = await getManagerDashboardSummary()
-      setSummaryData(response)
-    } catch (error) {
-      setSummaryError(error instanceof Error ? error.message : 'Unable to load summary data.')
-    } finally {
-      setLoadingSummary(false)
-    }
-  }
-
-  const loadTasksByStatus = async (status: ManagerTaskStatus) => {
-    try {
-      setLoadingTasks(true)
+      const statuses = Object.keys(tabLabels) as ManagerTaskStatus[]
+      const groups = await Promise.all(statuses.map(status => getManagerTasksByStatus(status, signal)))
+      if (signal?.aborted) return
+      const byId = new Map(groups.flat().map(task => [task.id, task]))
+      setLiveTasks(Array.from(byId.values()).sort((a, b) => Number(b.id) - Number(a.id)))
       setTasksError(null)
-      const response = await getManagerTasksByStatus(status)
-      setTasksData(response)
     } catch (error) {
-      setTasksError(error instanceof Error ? error.message : 'Unable to load tasks for this tab.')
-      setTasksData([])
+      if (!signal?.aborted) setTasksError(error instanceof Error ? error.message : 'Unable to load dashboard tasks.')
     } finally {
-      setLoadingTasks(false)
-    }
-  }
-
-  const loadLiveTasks = async () => {
-    try {
-      const statuses: ManagerTaskStatus[] = ['assigned', 'pending', 'in_progress', 'completed', 'cancelled']
-      const grouped = await Promise.all(statuses.map((status) => getManagerTasksByStatus(status)))
-      const merged = grouped.flat()
-      const unique = Array.from(new Map(merged.map((task) => [task.id, task])).values())
-      unique.sort((a, b) => Number(b.id) - Number(a.id))
-      setLiveTasks(unique)
-    } catch {
-      setLiveTasks([])
+      if (!signal?.aborted) setLoadingTasks(false)
     }
   }
 
   useEffect(() => {
-    void loadSummary()
-  }, [])
-
-  useEffect(() => {
-    void loadTasksByStatus(activeTab)
-  }, [activeTab])
-
-  useEffect(() => {
-    if (activeTab === 'pending' && summaryData.pendingTasks === 0 && summaryData.assignedTasks > 0) {
-      setActiveTab('assigned')
-    }
-  }, [activeTab, summaryData.assignedTasks, summaryData.pendingTasks])
-
-  useEffect(() => {
-    void loadLiveTasks()
-  }, [])
-
-  useEffect(() => {
-    const isUserBusy = Boolean(assigningTask) || Boolean(detailTask)
-    const interval = window.setInterval(async () => {
-      if (isUserBusy) return
-      try {
-        const latestStamp = await getTasksLastUpdate()
-        if (!latestStamp || latestStamp === lastKnownTaskUpdate) {
-          return
-        }
-        setLastKnownTaskUpdate(latestStamp)
-        await Promise.all([loadTasksByStatus(activeTab), loadSummary(), loadLiveTasks()])
-      } catch {
-        // ignore polling errors
-      }
-    }, 20_000)
-
-    return () => window.clearInterval(interval)
-  }, [activeTab, assigningTask, detailTask, lastKnownTaskUpdate])
+    if (dashboardTab === 'revenue') return
+    const controller = new AbortController()
+    void loadLiveTasks(controller.signal, true)
+    const timer = window.setInterval(() => {
+      if (document.visibilityState === 'visible') void loadLiveTasks(controller.signal)
+    }, 30_000)
+    return () => { controller.abort(); window.clearInterval(timer) }
+  }, [dashboardTab])
 
   useEffect(() => {
     let mounted = true
@@ -209,74 +136,46 @@ const ManagerDashboard = () => {
     }
   }, [assigningTask, isAssignModalOpen])
 
-  const kpi = useMemo(() => {
-    const overdue = liveTasks.filter(isOverdueTask).length
-    const today = new Date().toISOString().slice(0, 10)
-    const completedToday = liveTasks.filter((task) => task.status === 'completed' && task.dueDate?.slice(0, 10) === today).length
-    const productiveBase = summaryData.pendingTasks + summaryData.assignedTasks + summaryData.completedTasks
-    const productivity = productiveBase > 0 ? Math.round((summaryData.completedTasks / productiveBase) * 100) : 0
-    const durations = liveTasks.map((task) => Number((task as { duration?: number }).duration ?? 0)).filter((value) => Number.isFinite(value) && value > 0)
-    const avgDuration = durations.length ? Math.round(durations.reduce((sum, value) => sum + value, 0) / durations.length) : 0
-    const last30Days = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000)
-    const totalLast30Days = liveTasks.filter((task) => {
-      if (!task.dueDate) return false
-      const source = task.dueDate || ''
-      const date = new Date(String(source).slice(0, 10))
-      return !Number.isNaN(date.getTime()) && date >= last30Days
-    }).length
-    return { overdue, completedToday, productivity, avgDuration, totalLast30Days }
-  }, [liveTasks, summaryData.assignedTasks, summaryData.completedTasks, summaryData.pendingTasks])
-
-  const cards = useMemo(
-    () => [
-      { label: 'Total Revenue', value: `₹${liveTasks.reduce((sum, task) => sum + Number(task.amount ?? 0), 0).toLocaleString('en-IN', { maximumFractionDigits: 0 })}`, tone: 'success' },
-      { label: 'Completed Tasks', value: summaryData.completedTasks, tab: 'completed' as const, tone: 'success' },
-      { label: 'Pending Tasks', value: summaryData.pendingTasks, tab: 'pending' as const, tone: 'warning' },
-      { label: 'Success Rate', value: `${kpi.productivity}%`, tone: 'default' },
-    ],
-    [kpi.productivity, liveTasks, summaryData.completedTasks, summaryData.pendingTasks],
-  )
-
-  const tabCounts = useMemo<Record<ManagerTaskStatus, number>>(() => ({
-    pending: summaryData.pendingTasks,
-    assigned: summaryData.assignedTasks,
-    in_progress: liveTasks.filter((task) => task.status.replace(' ', '_') === 'in_progress').length,
-    completed: summaryData.completedTasks,
-    cancelled: summaryData.cancelledTasks ?? 0,
-  }), [liveTasks, summaryData])
+  const tabCounts = useMemo(() => liveTasks.reduce((counts, task) => {
+    const status = task.status as ManagerTaskStatus
+    if (status in counts) counts[status] += 1
+    return counts
+  }, { pending: 0, assigned: 0, in_progress: 0, completed: 0, cancelled: 0 }), [liveTasks])
 
   const companies = useMemo(() => [...new Set(tasksData.map((task) => task.client).filter((value) => value && value !== '—'))].sort(), [tasksData])
   const experts = useMemo(() => [...new Set(tasksData.map((task) => task.assignedToName).filter((value): value is string => Boolean(value)))].sort(), [tasksData])
   const filteredTasks = useMemo(() => {
     const query = search.trim().toLowerCase()
-    const today = new Date().toISOString().slice(0, 10)
+    const today = easternDate(new Date())
     return tasksData.filter((task) => {
-      const matchesSearch = !query || [task.id, task.candidate, task.client, task.assignedToName].some((value) => String(value ?? '').toLowerCase().includes(query))
-      const date = task.dueDate?.slice(0, 10) ?? ''
+      const matchesSearch = !query || [task.id, task.title, task.candidate, task.client, task.assignedToName, taskTypeLabel(task.supportType)].some((value) => String(value ?? '').toLowerCase().includes(query))
+      const { start } = taskSchedule(task)
+      const date = start ? easternDate(start) : task.dueDate?.slice(0, 10) ?? ''
       const matchesDue = !dueFilter || (dueFilter === 'today' ? date === today : dueFilter === 'overdue' ? isOverdueTask(task) : true)
       return matchesSearch && (!companyFilter || task.client === companyFilter) && (!expertFilter || task.assignedToName === expertFilter) && matchesDue
     })
   }, [companyFilter, dueFilter, expertFilter, search, tasksData])
   const totalPages = Math.max(1, Math.ceil(filteredTasks.length / pageSize))
-  const visibleTasks = filteredTasks.slice((page - 1) * pageSize, page * pageSize)
+  const currentPage = Math.min(page, totalPages)
+  const visibleTasks = filteredTasks.slice((currentPage - 1) * pageSize, currentPage * pageSize)
 
   useEffect(() => { setPage(1) }, [activeTab, companyFilter, dueFilter, expertFilter, search, pageSize])
 
   const statusMetrics = useMemo(() => {
-    const today = new Date().toISOString().slice(0, 10)
+    const today = easternDate(new Date())
     const weekEnd = new Date(); weekEnd.setDate(weekEnd.getDate() + 7)
-    const dueToday = tasksData.filter((task) => task.dueDate?.slice(0, 10) === today).length
+    const dueToday = tasksData.filter((task) => { const { start } = taskSchedule(task); return start ? easternDate(start) === today : task.dueDate?.slice(0, 10) === today }).length
     const overdue = tasksData.filter(isOverdueTask).length
     const dueWeek = tasksData.filter((task) => task.dueDate && new Date(task.dueDate) >= new Date(today) && new Date(task.dueDate) <= weekEnd).length
     const labels: Record<ManagerTaskStatus, [string, string][]> = {
       pending: [['Total Pending', String(tasksData.length)], ['Unassigned', String(tasksData.filter(t => !t.assignedToName).length)], ['Due Today', String(dueToday)], ['Overdue', String(overdue)]],
       assigned: [['Total Assigned Tasks', String(tasksData.length)], ['Due Today', String(dueToday)], ['Due This Week', String(dueWeek)], ['Overdue', String(overdue)]],
       in_progress: [['Currently Running', String(tasksData.length)], ['Ending Today', String(dueToday)], ['Ending This Week', String(dueWeek)], ['Overdue', String(overdue)]],
-      completed: [['Completed', String(tasksData.length)], ['Completed Today', String(dueToday)], ['Success Rate', `${kpi.productivity}%`], ['Feedback Pending', '—']],
-      cancelled: [['Cancelled', String(tasksData.length)], ['Cancelled Today', String(dueToday)], ['Cancellation Rate', summaryData.totalTasks ? `${Math.round((tasksData.length / summaryData.totalTasks) * 100)}%` : '0%'], ['Most Common Reason', '—']],
+      completed: [['Completed', String(tasksData.length)], ['Scheduled Today', String(dueToday)]],
+      cancelled: [['Cancelled', String(tasksData.length)], ['Scheduled Today', String(dueToday)]],
     }
     return labels[activeTab]
-  }, [activeTab, kpi.productivity, summaryData.totalTasks, tasksData])
+  }, [activeTab, tasksData])
 
   const dashboardAlerts = useMemo(() => {
     const normalizedStatus = (task: DashboardTask) => task.status.replace(/_/g, ' ').trim().toLowerCase()
@@ -284,7 +183,7 @@ const ManagerDashboard = () => {
     const isUpcoming = (task: DashboardTask) => {
       if (!task.dueDate) return true
       const taskDate = task.dueDate.slice(0, 10)
-      const taskDateTime = task.startTime ? new Date(`${taskDate}T${task.startTime.slice(0, 5)}:00`) : new Date(taskDate)
+      const taskDateTime = taskSchedule(task).start ?? new Date(taskDate)
       if (Number.isNaN(taskDateTime.getTime())) return true
       return taskDateTime >= new Date()
     }
@@ -329,8 +228,7 @@ const ManagerDashboard = () => {
       }
       setAssigningTask(null)
       setSelectedExpertId('')
-      await loadTasksByStatus(activeTab)
-      await loadSummary()
+      await loadLiveTasks()
     } catch (error) {
       const message = error instanceof Error ? error.message : 'Unable to assign task.'
       setAssignError(message)
@@ -341,71 +239,92 @@ const ManagerDashboard = () => {
   }
 
 
+  const handleTabKey = (event: KeyboardEvent<HTMLButtonElement>, index: number) => {
+    const indexByKey: Record<string, number> = {
+      ArrowRight: (index + 1) % dashboardTabs.length,
+      ArrowLeft: (index + dashboardTabs.length - 1) % dashboardTabs.length,
+      Home: 0,
+      End: dashboardTabs.length - 1,
+    }
+    const next = indexByKey[event.key]
+    if (next === undefined) return
+    event.preventDefault()
+    setDashboardTab(dashboardTabs[next].id)
+    document.getElementById(`manager-tab-${dashboardTabs[next].id}`)?.focus()
+  }
+
+  const openFeedbackTask = async (id: number) => {
+    try {
+      const task = await getTaskDetail(id)
+      setDetailTask({
+        id: String(task.id), title: task.title, status: task.status, candidate: task.candidate,
+        client: task.client, scheduleTime: '', supportType: task.task_type,
+        assignedToName: task.assigned_to_name, dueDate: task.due_date,
+        startTime: task.time_start, endTime: task.time_end, description: task.description,
+      })
+    } catch {
+      // The API client reports the failure.
+    }
+  }
+
   return (
     <PageContainer>
       <ManagerWorkspaceHeader
-        title="Manage assignments and task execution."
+        title="Manager Dashboard"
         subtitle="Track task progress, monitor schedules, and ensure timely delivery across all coordinators and experts."
         notificationCount={dashboardAlerts.rows.length}
         onNotificationsClick={() => setIsAlertsModalOpen(true)}
         actions={(
           <>
             <button className="manager-action" type="button" onClick={() => (window.location.href = '/tasks')}><FaPlus /> Create Task</button>
-            <button className="manager-action" type="button" onClick={() => setActiveTab('pending')}><FaUserPlus /> Bulk Assign</button>
-            <button className="manager-action" type="button" onClick={() => setActiveTab('assigned')}><FaRedo /> Reassign Tasks</button>
-            <button className="manager-action" type="button" onClick={() => window.print()}><FaDownload /> Export Data</button>
+            <NavLink className="manager-action" to="/tasks"><FaUserPlus /> Bulk Assign</NavLink>
+            <button className="manager-action" type="button" onClick={() => { setFeedbackDue(false); setActiveTab('assigned'); setDashboardTab('status') }}><FaRedo /> Reassign Tasks</button>
           </>
         )}
       />
 
-      <div className="manager-kpi-grid section">
-        {loadingSummary
-          ? Array.from({ length: cards.length || 5 }).map((_, index) => (
-              <article key={index} className="kpi-card skeleton-card" aria-hidden="true" />
-            ))
-          : cards.map((card) => {
-              const icon = card.label === 'Total Revenue' ? <FaRupeeSign />
-                : card.label === 'Completed Tasks' ? <FaCheckCircle />
-                  : card.label === 'Pending Tasks' ? <FaClock /> : <FaChartLine />
-              const helperText = card.label === 'Success Rate' ? 'Completion trend for active pipeline' : 'Updated from live task data'
-              return <KPIStatCard key={card.label} title={card.label} value={card.value} icon={icon} helperText={helperText} accent={card.tone === 'default' ? 'primary' : card.tone as 'success' | 'warning' | 'danger'} onClick={card.tab ? () => setActiveTab(card.tab) : undefined} />
-            })}
+      <div className="manager-dashboard-tabs" role="tablist" aria-label="Manager dashboard">
+        {dashboardTabs.map(({ id, label }, index) => (
+          <button key={id} id={`manager-tab-${id}`} type="button" role="tab"
+            className={`task-status-tab${dashboardTab === id ? ' is-active' : ''}`}
+            aria-selected={dashboardTab === id} aria-controls={`manager-panel-${id}`}
+            tabIndex={dashboardTab === id ? 0 : -1} onKeyDown={event => handleTabKey(event, index)} onClick={() => setDashboardTab(id)}
+          >{label}</button>
+        ))}
       </div>
-      {summaryError ? <p className="dashboard-notice">{summaryError}</p> : null}
-
-      <PendingFeedbackOverview
-        title="Pending Feedback Overview"
-        subtitle="Tasks awaiting expert feedback submission."
-        emptyTitle="🎉 All feedback submissions are up to date."
-        emptyMessage="No pending feedback found."
-        dashboardVariant
-        onExpertClick={(expertName) => { window.location.href = `/reports/feedback-pending?expert=${encodeURIComponent(expertName)}` }}
-      />
-
+      <div className="manager-dashboard-tab-panel" id="manager-panel-workload" role="tabpanel" aria-labelledby="manager-tab-workload" hidden={dashboardTab !== 'workload'}>
+        {dashboardTab === 'workload' && <ManagerLiveWorkload tasks={liveTasks} loading={loadingTasks} error={tasksError}
+          onOpen={setDetailTask} onRefresh={() => void loadLiveTasks(undefined, true)} />}
+      </div>
+      <div className="manager-dashboard-tab-panel" id="manager-panel-revenue" role="tabpanel" aria-labelledby="manager-tab-revenue" hidden={dashboardTab !== 'revenue'}>
+        {dashboardTab === 'revenue' && <ManagerRevenue />}
+      </div>
+      <div className="manager-dashboard-tab-panel" id="manager-panel-status" role="tabpanel" aria-labelledby="manager-tab-status" hidden={dashboardTab !== 'status'}>
       <section className="task-operations section">
-      <div className="task-operations__tabs" role="tablist" aria-label="Task tabs">
+      <div className="task-operations__tabs" role="group" aria-label="Task status filters">
         {(Object.keys(tabLabels) as ManagerTaskStatus[]).map((status) => (
           <button
             key={status}
             type="button"
-            role="tab"
-            className={`task-status-tab ${activeTab === status ? 'is-active' : ''}`}
-            aria-selected={activeTab === status}
-            onClick={() => setActiveTab(status)}
+            className={`task-status-tab ${!feedbackDue && activeTab === status ? 'is-active' : ''}`}
+            aria-pressed={!feedbackDue && activeTab === status}
+            onClick={() => { setFeedbackDue(false); setActiveTab(status) }}
           >
             {tabLabels[status]} <span>{tabCounts[status]}</span>
           </button>
         ))}
-        <button className="task-refresh" type="button" onClick={() => void Promise.all([loadTasksByStatus(activeTab), loadSummary()])}><FaRedo /> Refresh</button>
+        <button type="button" className={`task-status-tab${feedbackDue ? ' is-active' : ''}`} aria-pressed={feedbackDue} onClick={() => setFeedbackDue(true)}>Feedback Due</button>
+        {!feedbackDue && <button className="task-refresh" type="button" onClick={() => void loadLiveTasks(undefined, true)}><FaRedo /> Refresh</button>}
       </div>
 
+      {feedbackDue ? (dashboardTab === 'status' && <ManagerFeedbackDue onOpen={id => void openFeedbackTask(id)} />) : <>
       {tasksError ? <p className="dashboard-notice">{tasksError}</p> : null}
 
       <div className="task-metrics">
         {statusMetrics.map(([label, value]) => <div className="task-metric" key={label}><span>{label}</span><strong>{value}</strong></div>)}
       </div>
       <div className="task-toolbar">
-        <label className="task-search"><FaSearch /><input aria-label="Search tasks" value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search by candidate, company or task ID..." /></label>
+        <label className="task-search"><FaSearch /><input aria-label="Search tasks" value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search task, candidate, company or expert…" /></label>
         <select aria-label="All Companies" value={companyFilter} onChange={(event) => setCompanyFilter(event.target.value)}><option value="">All Companies</option>{companies.map(value => <option key={value}>{value}</option>)}</select>
         <select aria-label="All Experts" value={expertFilter} onChange={(event) => setExpertFilter(event.target.value)}><option value="">All Experts</option>{experts.map(value => <option key={value}>{value}</option>)}</select>
         <select aria-label="Due Date" value={dueFilter} onChange={(event) => setDueFilter(event.target.value)}><option value="">Due Date</option><option value="today">Due Today</option><option value="overdue">Overdue</option></select>
@@ -421,9 +340,9 @@ const ManagerDashboard = () => {
               <th>Candidate</th>
               <th>Company</th>
               <th>Assign To</th>
-              <th>Due Date</th>
+              <th>Due Date (ET)</th>
               <th>Status</th>
-              <th>Time</th>
+              <th>Time (ET)</th>
               <th>File</th>
             </tr>
           </thead>
@@ -438,17 +357,18 @@ const ManagerDashboard = () => {
               </tr>
             ) : (
               visibleTasks.map((task, index) => {
+                const { start, end } = taskSchedule(task)
                 return (
                   <tr key={task.id}>
                     <td><div className="task-actions"><button type="button" title="View Task" onClick={() => setDetailTask(task)}><FaEye /></button>{['pending', 'assigned'].includes(activeTab) && <button type="button" title="Assign Expert" onClick={() => setAssigningTask(task)}><FaUserPlus /></button>}</div></td>
-                    <td>{(page - 1) * pageSize + index + 1}</td>
+                    <td>{(currentPage - 1) * pageSize + index + 1}</td>
                     <td><strong>#{task.id}</strong></td>
                     <td>{task.candidate || '—'}</td>
                     <td>{task.client || '—'}</td>
                     <td>{task.assignedToName || 'Unassigned'}</td>
-                    <td>{task.dueDate?.slice(0, 10) || '—'}</td>
+                    <td>{start ? easternDate(start) : task.dueDate?.slice(0, 10) || '—'}</td>
                     <td><StatusBadge status={task.status} /></td>
-                    <td className="dashboard-time">{task.startTime && task.endTime ? `${formatToAmPm(task.startTime)} – ${formatToAmPm(task.endTime)}` : '—'}</td>
+                    <td className="dashboard-time">{start && end ? `${formatEastern(start)} – ${formatEastern(end)}` : '—'}</td>
                     <td>{task.fileUrl ? <a className="task-file" href={task.fileUrl} target="_blank" rel="noreferrer" title="Open file"><FaFile /></a> : '—'}</td>
                   </tr>
                 )
@@ -457,24 +377,10 @@ const ManagerDashboard = () => {
           </tbody>
           </table>
       </div>
-      <div className="task-pagination"><span>Showing {filteredTasks.length ? (page - 1) * pageSize + 1 : 0}–{Math.min(page * pageSize, filteredTasks.length)} of {filteredTasks.length} tasks</span><div><label>Rows per page: <select value={pageSize} onChange={(event) => setPageSize(Number(event.target.value))}><option>5</option><option>10</option><option>20</option></select></label><button type="button" disabled={page === 1} onClick={() => setPage(value => value - 1)}>‹</button><span>{page} / {totalPages}</span><button type="button" disabled={page === totalPages} onClick={() => setPage(value => value + 1)}>›</button></div></div>
+      <div className="task-pagination"><span>Showing {filteredTasks.length ? (currentPage - 1) * pageSize + 1 : 0}–{Math.min(currentPage * pageSize, filteredTasks.length)} of {filteredTasks.length} tasks</span><div><label>Rows per page: <select value={pageSize} onChange={(event) => setPageSize(Number(event.target.value))}><option>5</option><option>10</option><option>20</option></select></label><button type="button" disabled={currentPage === 1} onClick={() => setPage(currentPage - 1)}>‹</button><span>{currentPage} / {totalPages}</span><button type="button" disabled={currentPage === totalPages} onClick={() => setPage(currentPage + 1)}>›</button></div></div>
+      </>}
       </section>
-
-      <div className="manager-report-grid section">
-        <div className="card">
-          <h3 className="tasks-activity__title">Team Workload Report</h3>
-          <p className="card-text">View coordinator workload distribution and performance.</p>
-          <NavLink className="button" to="/manager/reports/team-workload">View Report</NavLink>
-        </div>
-        <div className="card">
-          <h3 className="tasks-activity__title">Pending Payments</h3>
-          <p className="card-text">Track unpaid invoices and pending collections.</p>
-          <p className="card-text">Total Pending Payments Count: {summaryData.pendingPaymentUpdates ?? 0}</p>
-          <p className="card-text">Total Pending Amount: ₹{(summaryData.pendingPaymentAmount ?? 0).toLocaleString('en-IN', { minimumFractionDigits: 2 })}</p>
-          <NavLink className="button" to="/manager/reports/pending-payments">View Report</NavLink>
-        </div>
       </div>
-
 
       <AnimatedModal
         isOpen={isAlertsModalOpen}
@@ -516,7 +422,7 @@ const ManagerDashboard = () => {
                   <td><StatusBadge status={task.status} /></td>
                   <td>{task.assignedToName || 'Unassigned'}</td>
                   <td>{task.dueDate?.slice(0, 10) || '—'}</td>
-                  <td>{formatToAmPm(task.startTime)}</td>
+                  <td>{formatEastern(taskSchedule(task).start ?? '')}</td>
                   <td>{alertMessage}</td>
                 </tr>
               ))}

@@ -159,8 +159,8 @@ const Sidebar = ({ isOpen, onNavigate }: SidebarProps) => {
   return (
     <aside id="workspace-navigation" className="workspace-sidebar" hidden={!isOpen}>
       <div className="workspace-sidebar__brand">
-        <span>CRM EEVA</span>
-        <small>Training &amp; Task Management</small>
+        <span className="d-flex align-items-center gap-2"><img src="/trainingflow-mark.svg" alt="" width={32} height={32} />TrainingFlow CRM</span>
+        <small>Training &amp; Task Management CRM</small>
       </div>
       <nav aria-label="Workspace navigation" onClick={(event) => {
         if (event.target instanceof Element && event.target.closest('a')) onNavigate()
