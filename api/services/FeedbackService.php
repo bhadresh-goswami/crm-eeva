@@ -24,7 +24,7 @@ class FeedbackService {
 
     public function formatFeedback(array $feedback): array {
         $taskType = (string)($feedback['task_type'] ?? '');
-        $key = $this->normalizeTaskType($taskType);
+        $key = $this->normalizeTaskType($taskType, isset($feedback['task_type_id']) ? (int)$feedback['task_type_id'] : null);
         if (!isset($this->config[$key])) {
             $feedback['visible_fields'] = [];
             return $feedback;
@@ -252,8 +252,8 @@ class FeedbackService {
         return false;
     }
 
-    private function normalizeTaskType(string $taskType): string {
-        $normalized = strtolower(trim(preg_replace('/\s+/', ' ', $taskType) ?? $taskType));
+    private function normalizeTaskType(string $taskType, ?int $taskTypeId = null): string {
+        $normalized = FeedbackEligibility::templateKey($taskType, $taskTypeId);
         $aliases = [
             'interview support - google doc' => 'interview support',
             'otter support' => 'interview support',

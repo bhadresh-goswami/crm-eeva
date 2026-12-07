@@ -8,14 +8,30 @@ class FeedbackEligibility {
         'training', 'training session',
     ];
 
-    public static function isEligible(string $taskType, string $status): bool {
-        return strtolower(trim($status)) === 'completed'
-            && in_array(self::normalize($taskType), self::REQUIRED_TYPES, true);
+    public static function templateKey(string $taskType, ?int $taskTypeId = null): string {
+        $renames = require dirname(__DIR__) . '/config/task_type_renames.php';
+        if (isset($renames[$taskTypeId])) {
+            return $renames[$taskTypeId][2];
+        }
+
+        $normalized = self::normalize($taskType);
+        foreach ($renames as [$oldName, $newName, $template]) {
+            if (in_array($normalized, [self::normalize($oldName), self::normalize($newName)], true)) {
+                return $template;
+            }
+        }
+        return $normalized;
     }
 
-    public static function sql(string $taskTypeExpression = 'tt.name', string $statusExpression = 'ts.name'): string {
+    public static function isEligible(string $taskType, string $status, ?int $taskTypeId = null): bool {
+        return strtolower(trim($status)) === 'completed'
+            && in_array(self::templateKey($taskType, $taskTypeId), self::REQUIRED_TYPES, true);
+    }
+
+    public static function sql(string $taskTypeExpression = 'tt.name', string $statusExpression = 'ts.name', string $taskTypeIdExpression = 'tt.id'): string {
         $types = implode(', ', array_map(static fn (string $type): string => "'" . str_replace("'", "''", $type) . "'", self::REQUIRED_TYPES));
-        return "LOWER(TRIM(COALESCE({$statusExpression}, ''))) = 'completed' AND LOWER(TRIM(COALESCE({$taskTypeExpression}, ''))) IN ({$types})";
+        $ids = implode(', ', array_keys(require dirname(__DIR__) . '/config/task_type_renames.php'));
+        return "LOWER(TRIM(COALESCE({$statusExpression}, ''))) = 'completed' AND ({$taskTypeIdExpression} IN ({$ids}) OR LOWER(TRIM(COALESCE({$taskTypeExpression}, ''))) IN ({$types}))";
     }
 
     private static function normalize(string $value): string {

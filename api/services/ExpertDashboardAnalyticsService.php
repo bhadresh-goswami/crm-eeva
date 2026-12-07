@@ -2,6 +2,8 @@
 
 require_once dirname(__DIR__) . "/config/database.php";
 
+require_once __DIR__ . '/FeedbackEligibility.php';
+
 class ExpertDashboardAnalyticsService {
     private PDO $conn;
 
@@ -41,9 +43,7 @@ class ExpertDashboardAnalyticsService {
                     THEN t.id
                 END) AS rejected_count,
                 COUNT(DISTINCT CASE
-                    WHEN LOWER(tsm.name) = 'completed'
-                     AND tf.id IS NULL
-                     AND LOWER(TRIM(tt.name)) IN ('interview support', 'interview support - google doc', 'otter support', 'jdc', 'ruc', 'resume + ruc', 'tac', 'mock', 'free counselling', 'free counseling', 'free counseling call', 'training', 'training session')
+                    WHEN tf.id IS NULL AND " . FeedbackEligibility::sql('tt.name', 'tsm.name') . "
                     THEN t.id
                 END) AS pending_feedback_count
             FROM task_assignments ta
@@ -202,20 +202,26 @@ class ExpertDashboardAnalyticsService {
     }
 
     private function getDailyWorkingAnalytics(int $userId): array {
+        $renames = require dirname(__DIR__) . '/config/task_type_renames.php';
+        $legacyNames = [];
+        foreach ($renames as $id => [$oldName]) {
+            $legacyNames[] = "WHEN {$id} THEN " . $this->conn->quote(strtolower($oldName));
+        }
+        $classificationName = 'CASE tt.id ' . implode(' ', $legacyNames) . ' ELSE LOWER(tt.name) END';
         $query = "
             SELECT
                 DATE(t.task_start_time) AS work_date,
                 SUM(COALESCE(t.duration, 0)) AS total_minutes,
                 COUNT(t.id) AS total_tasks,
-                SUM(CASE WHEN LOWER(tt.name) LIKE '%interview%' THEN 1 ELSE 0 END) AS interview_support,
-                SUM(CASE WHEN LOWER(tt.name) LIKE '%mock%' THEN 1 ELSE 0 END) AS mock_interview,
-                SUM(CASE WHEN LOWER(tt.name) LIKE '%resume%' OR LOWER(tt.name) LIKE '%ruc%' THEN 1 ELSE 0 END) AS resume_support,
-                SUM(CASE WHEN LOWER(tt.name) LIKE '%linkedin%' THEN 1 ELSE 0 END) AS linkedin_support,
-                SUM(CASE WHEN LOWER(tt.name) NOT LIKE '%interview%'
-                          AND LOWER(tt.name) NOT LIKE '%mock%'
-                          AND LOWER(tt.name) NOT LIKE '%resume%'
-                          AND LOWER(tt.name) NOT LIKE '%ruc%'
-                          AND LOWER(tt.name) NOT LIKE '%linkedin%'
+                SUM(CASE WHEN ({$classificationName}) LIKE '%interview%' THEN 1 ELSE 0 END) AS interview_support,
+                SUM(CASE WHEN ({$classificationName}) LIKE '%mock%' THEN 1 ELSE 0 END) AS mock_interview,
+                SUM(CASE WHEN ({$classificationName}) LIKE '%resume%' OR ({$classificationName}) LIKE '%ruc%' THEN 1 ELSE 0 END) AS resume_support,
+                SUM(CASE WHEN ({$classificationName}) LIKE '%linkedin%' THEN 1 ELSE 0 END) AS linkedin_support,
+                SUM(CASE WHEN ({$classificationName}) NOT LIKE '%interview%'
+                          AND ({$classificationName}) NOT LIKE '%mock%'
+                          AND ({$classificationName}) NOT LIKE '%resume%'
+                          AND ({$classificationName}) NOT LIKE '%ruc%'
+                          AND ({$classificationName}) NOT LIKE '%linkedin%'
                     THEN 1 ELSE 0 END) AS other_tasks,
                 COUNT(t.id) AS completed,
                 0 AS success,
