@@ -189,7 +189,7 @@ Skipped: ${result.skipped} tasks`,
 
 
   return (
-    <PageContainer className="expert-dashboard">
+    <PageContainer className="expert-dashboard dashboard-design dashboard-design--expert">
       <ExpertWorkspaceHeader
         title="Technical Expert Dashboard"
         compact

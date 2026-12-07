@@ -342,9 +342,9 @@ const ManagerDashboard = () => {
 
 
   return (
-    <PageContainer>
+    <PageContainer className="dashboard-design dashboard-design--manager">
       <ManagerWorkspaceHeader
-        title="Manage assignments and task execution."
+        title="Manager Dashboard"
         subtitle="Track task progress, monitor schedules, and ensure timely delivery across all coordinators and experts."
         notificationCount={dashboardAlerts.rows.length}
         onNotificationsClick={() => setIsAlertsModalOpen(true)}
@@ -382,7 +382,8 @@ const ManagerDashboard = () => {
         onExpertClick={(expertName) => { window.location.href = `/reports/feedback-pending?expert=${encodeURIComponent(expertName)}` }}
       />
 
-      <section className="task-operations section">
+      <section className="task-operations section" aria-labelledby="manager-task-operations">
+        <h2 className="dashboard-design__section-title" id="manager-task-operations">Task Operations</h2>
       <div className="task-operations__tabs" role="tablist" aria-label="Task tabs">
         {(Object.keys(tabLabels) as ManagerTaskStatus[]).map((status) => (
           <button

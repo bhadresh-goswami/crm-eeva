@@ -244,8 +244,8 @@ const TeamWorkloadReport = () => {
   }
 
   return (
-    <PageContainer title={user?.role === 'manager' ? undefined : "Team Workload Report"} description={user?.role === 'manager' ? undefined : "Coordinator workload distribution and performance."}>
-      {user?.role === 'manager' ? <ManagerWorkspaceHeader title="Business insights and operational analytics." subtitle="Analyze workload, productivity, task trends, and performance metrics." /> : null}
+    <PageContainer className="dashboard-design dashboard-design--workload" title={user?.role === 'manager' ? undefined : "Team Workload Report"} description={user?.role === 'manager' ? undefined : "Coordinator workload distribution and performance."}>
+      {user?.role === 'manager' ? <ManagerWorkspaceHeader title="Team Workload Report" subtitle="Review task volume, recorded work time, and workload by coordinator." /> : null}
       <div className="filter-card mb-3">
         <div className="row g-3 align-items-end">
           <div className="col-12 col-md-3">
