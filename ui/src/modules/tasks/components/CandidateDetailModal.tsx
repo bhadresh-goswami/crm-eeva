@@ -1,3 +1,4 @@
+import { taskTypeLabel } from '../../../utils/taskTypeLabels'
 import { BsEye } from 'react-icons/bs'
 import type { CandidateDetailRow } from '../services/candidatePerformanceReportService'
 
@@ -34,7 +35,7 @@ const CandidateDetailModal = ({ open, candidateName, loading, rows, onClose, onF
                     const feedbackId = r.feedback_id
                     return (
                       <tr key={r.task_id}>
-                        <td>{r.task_id}</td><td>{r.company_name}</td><td>{r.technical_expert}</td><td>{r.task_type}</td><td>{r.task_status}</td><td>{r.interview_date}</td><td>{r.est_time || '--'}</td><td>{r.duration}</td><td><span className={`badge ${r.feedback_status==='Submitted'?'bg-success-subtle text-success':'bg-warning-subtle text-warning'}`}>{r.feedback_status}</span></td><td>{r.overall_score}</td><td>{feedbackId != null ? <button className="btn btn-outline-primary btn-sm" onClick={() => onFeedback(feedbackId)}><BsEye/></button> : 'No Feedback'}</td>
+                        <td>{r.task_id}</td><td>{r.company_name}</td><td>{r.technical_expert}</td><td>{taskTypeLabel(r.task_type)}</td><td>{r.task_status}</td><td>{r.interview_date}</td><td>{r.est_time || '--'}</td><td>{r.duration}</td><td><span className={`badge ${r.feedback_status==='Submitted'?'bg-success-subtle text-success':'bg-warning-subtle text-warning'}`}>{r.feedback_status}</span></td><td>{r.overall_score}</td><td>{feedbackId != null ? <button className="btn btn-outline-primary btn-sm" onClick={() => onFeedback(feedbackId)}><BsEye/></button> : 'No Feedback'}</td>
                       </tr>
                     )
                   })}

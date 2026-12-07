@@ -1,5 +1,6 @@
+import { taskTypeLabel } from '../../../utils/taskTypeLabels'
 import { useEffect, useMemo, useState } from 'react'
-import { BsDownload, BsEye } from 'react-icons/bs'
+import { BsDownload } from 'react-icons/bs'
 import {
   getTaskFilterOptions,
   getTechVsTaskDetails,
@@ -88,6 +89,7 @@ const TechVsTasksReport = () => {
     setDetailPage(1)
     setSortBy('task_id')
     setSortDirection('desc')
+    setDetailRows([])
     setDetailLoading(true)
 
     const payload = {
@@ -102,6 +104,8 @@ const TechVsTasksReport = () => {
     try {
       const response = await getTechVsTaskDetails(payload)
       setDetailRows(Array.isArray(response) ? response : [])
+    } catch {
+      // The API client already shows the error. The next selection can retry.
     } finally {
       setDetailLoading(false)
     }
@@ -159,7 +163,7 @@ const TechVsTasksReport = () => {
     <div className="card"><h3 className="card-title mb-3">Filters</h3><div className="row g-2 g-md-3">
       <div className="col-12 col-sm-6 col-lg-3"><label className="form-label">Candidate</label><select className="form-select" value={filters.candidate_id} onChange={(e) => setFilters((p) => ({ ...p, candidate_id: e.target.value }))}><option value="">All Candidate</option>{options.candidates.map((o) => <option key={o.id} value={o.id}>{o.name}</option>)}</select></div>
       <div className="col-12 col-sm-6 col-lg-3"><label className="form-label">Technical Expert</label><select className="form-select" value={filters.expert_id} onChange={(e) => setFilters((p) => ({ ...p, expert_id: e.target.value }))}><option value="">All Technical Expert</option>{options.assignees.map((o) => <option key={o.id} value={o.id}>{o.name}</option>)}</select></div>
-      <div className="col-12 col-sm-6 col-lg-3"><label className="form-label">Task Type</label><select className="form-select" value={filters.task_type_id} onChange={(e) => setFilters((p) => ({ ...p, task_type_id: e.target.value }))}><option value="">All Task Type</option>{options.task_types.map((o) => <option key={o.id} value={o.id}>{o.name}</option>)}</select></div>
+      <div className="col-12 col-sm-6 col-lg-3"><label className="form-label">Task Type</label><select className="form-select" value={filters.task_type_id} onChange={(e) => setFilters((p) => ({ ...p, task_type_id: e.target.value }))}><option value="">All Task Type</option>{options.task_types.map((o) => <option key={o.id} value={o.id}>{taskTypeLabel(o.name, o.id)}</option>)}</select></div>
       <div className="col-12 col-sm-6 col-lg-3"><label className="form-label">Client Company</label><select className="form-select" value={filters.client_id} onChange={(e) => setFilters((p) => ({ ...p, client_id: e.target.value }))}><option value="">All Client Company</option>{options.clients.map((o) => <option key={o.id} value={o.id}>{o.name}</option>)}</select></div>
       <div className="col-12 col-sm-6 col-lg-3"><label className="form-label">Status</label><select className="form-select" value={filters.status} onChange={(e) => setFilters((p) => ({ ...p, status: e.target.value }))}><option value="">All Status</option></select></div>
       <div className="col-12 col-sm-6 col-lg-3"><label className="form-label">From Date</label><input type="date" className="form-control" value={filters.from_date} onChange={(e) => setFilters((p) => ({ ...p, from_date: e.target.value }))}/></div>
@@ -176,7 +180,7 @@ const TechVsTasksReport = () => {
           <div className="modal-content">
             <div className="modal-header"><h5 className="modal-title">{`${selected.technical_expert || 'Technical Expert'} - ${selectedStatus ? `${selectedStatus.charAt(0).toUpperCase()}${selectedStatus.slice(1)}` : 'Task'} Tasks`}</h5><button className="btn-close" onClick={() => setSelected(null)} /></div>
             <div className="modal-body">
-              <div className="table-responsive"><table className="table table-hover table-bordered align-middle table-sm"><thead className="table-light"><tr><th>{renderSortHeader('Task ID', 'task_id')}</th><th>{renderSortHeader('Candidate Name', 'candidate_name')}</th><th>{renderSortHeader('Client Company', 'client_company')}</th><th>{renderSortHeader('Task Type', 'task_type')}</th><th>{renderSortHeader('Status', 'status')}</th><th>{renderSortHeader('Task Date', 'task_date')}</th><th>{renderSortHeader('ET Time', 'est_time')}</th><th>{renderSortHeader('Duration', 'duration')}</th><th>{renderSortHeader('Feedback Status', 'feedback_status')}</th><th>{renderSortHeader('Average Score', 'average_score')}</th><th>{renderSortHeader('Assigned By', 'assigned_by')}</th><th>Action/View</th></tr></thead><tbody>{detailLoading ? <tr><td colSpan={12} className="text-center">Loading...</td></tr> : pagedDetailRows.length === 0 ? <tr><td colSpan={12} className="text-center">No {selectedStatus || ''} tasks found</td></tr> : pagedDetailRows.map((r) => <tr key={r.task_id}><td>{r.task_id}</td><td>{r.candidate_name}</td><td>{r.client_company}</td><td>{r.task_type}</td><td>{r.status}</td><td>{r.task_date}</td><td>{r.est_time}</td><td>{r.duration}</td><td>{r.feedback_status}</td><td>{r.average_score ?? '--'}</td><td>{r.assigned_by}</td><td><button className="btn btn-outline-primary btn-sm"><BsEye/></button></td></tr>)}</tbody></table></div>
+              <div className="table-responsive"><table className="table table-hover table-bordered align-middle table-sm"><thead className="table-light"><tr><th>{renderSortHeader('Task ID', 'task_id')}</th><th>{renderSortHeader('Candidate Name', 'candidate_name')}</th><th>{renderSortHeader('Client Company', 'client_company')}</th><th>{renderSortHeader('Task Type', 'task_type')}</th><th>{renderSortHeader('Status', 'status')}</th><th>{renderSortHeader('Task Date', 'task_date')}</th><th>{renderSortHeader('ET Time', 'est_time')}</th><th>{renderSortHeader('Duration', 'duration')}</th><th>{renderSortHeader('Feedback Status', 'feedback_status')}</th><th>{renderSortHeader('Average Score', 'average_score')}</th><th>{renderSortHeader('Assigned By', 'assigned_by')}</th></tr></thead><tbody>{detailLoading ? <tr><td colSpan={11} className="text-center">Loading...</td></tr> : pagedDetailRows.length === 0 ? <tr><td colSpan={11} className="text-center">No {selectedStatus || ''} tasks found</td></tr> : pagedDetailRows.map((r) => <tr key={r.task_id}><td>{r.task_id}</td><td>{r.candidate_name}</td><td>{r.client_company}</td><td>{taskTypeLabel(r.task_type)}</td><td>{r.status}</td><td>{r.task_date}</td><td>{r.est_time}</td><td>{r.duration}</td><td>{r.feedback_status}</td><td>{r.average_score ?? '--'}</td><td>{r.assigned_by}</td></tr>)}</tbody></table></div>
               {!detailLoading && sortedDetailRows.length > 0 ? <div className="d-flex justify-content-between align-items-center mt-3"><small className="text-muted">Page {detailPage} of {totalDetailPages}</small><div className="d-flex gap-2"><button className="btn btn-outline-secondary btn-sm" disabled={detailPage <= 1} onClick={() => setDetailPage((p) => Math.max(1, p - 1))}>Previous</button><button className="btn btn-outline-secondary btn-sm" disabled={detailPage >= totalDetailPages} onClick={() => setDetailPage((p) => Math.min(totalDetailPages, p + 1))}>Next</button></div></div> : null}
             </div>
           </div>

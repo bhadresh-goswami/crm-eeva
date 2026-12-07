@@ -135,7 +135,9 @@ const Sidebar = ({ isOpen, onClose }: SidebarProps) => {
 
     sections.push({
       title: 'Reports',
-      items: [{ label: 'Task Reports', to: '/reports/tasks', icon: 'reports' }, { label: 'Candidate Report', to: '/reports/candidates', icon: 'reports' }, { label: 'Feedback Report', to: '/reports/feedback', icon: 'reports' }, { label: "Today's Expert Availability Report", to: '/reports/expert-availability', icon: 'reports' }],
+      items: [{ label: 'Task Reports', to: '/reports/tasks', icon: 'reports' }, { label: 'Candidate Report', to: '/reports/candidates', icon: 'reports' }, { label: 'Feedback Report', to: '/reports/feedback', icon: 'reports' }, ...(user.role === 'coordinator'
+            ? [{ label: "Today's Expert Availability Report", to: '/reports/expert-availability', icon: 'reports' as const }]
+            : [])],
     })
 
     return sections

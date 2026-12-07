@@ -24,3 +24,9 @@ Use [the SQL migration](../api/scripts/sprint_24_1_task_type_titles.sql) in phpM
 4. To reverse the data change, change the mode to `'rollback'` and import the entire file again. Expect `OK` and the original titles in the final result set. If import is interrupted, inspect the displayed titles or run the PHP script with `--check` before retrying.
 
 Task and feedback data continue to reference existing IDs. The SQL only changes `task_types.name`. The feedback API exposes the display title separately from the canonical questionnaire name for compatibility with existing callers.
+
+## Short UI labels and daily report delivery
+
+Task selectors, task details, dashboards and reports use compact display labels while the database retains the full titles. Feedback still resolves its questionnaire independently. The expert daily analytics report counts each renamed ID separately and groups the other types under **Other Tasks**.
+
+For expert report email, verify the current database includes [the daily report delivery table](../api/scripts/create_daily_report_deliveries.sql) and configure the deployment mail transport. Experts can read the report without the delivery table. The page shows a setup message in that case. When the table is present, the API reserves one delivery per expert and report date, so repeating the request will not resend a delivered report. Verify mail delivery in staging using approved test recipients before production use.

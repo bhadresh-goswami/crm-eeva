@@ -208,11 +208,17 @@ class ExpertDashboardAnalyticsService {
             $legacyNames[] = "WHEN {$id} THEN " . $this->conn->quote(strtolower($oldName));
         }
         $classificationName = 'CASE tt.id ' . implode(' ', $legacyNames) . ' ELSE LOWER(tt.name) END';
+        $taskTypeColumns = [];
+        foreach (array_keys($renames) as $id) {
+            $taskTypeColumns[] = "SUM(CASE WHEN t.task_type_id = {$id} THEN 1 ELSE 0 END) AS type_{$id}";
+        }
+        $taskTypeSelect = implode(", ", $taskTypeColumns);
         $query = "
             SELECT
                 DATE(t.task_start_time) AS work_date,
                 SUM(COALESCE(t.duration, 0)) AS total_minutes,
                 COUNT(t.id) AS total_tasks,
+                {$taskTypeSelect},
                 SUM(CASE WHEN ({$classificationName}) LIKE '%interview%' THEN 1 ELSE 0 END) AS interview_support,
                 SUM(CASE WHEN ({$classificationName}) LIKE '%mock%' THEN 1 ELSE 0 END) AS mock_interview,
                 SUM(CASE WHEN ({$classificationName}) LIKE '%resume%' OR ({$classificationName}) LIKE '%ruc%' THEN 1 ELSE 0 END) AS resume_support,
@@ -257,7 +263,11 @@ class ExpertDashboardAnalyticsService {
         $stmt->execute([':logged_in_expert_id' => $userId]);
         $rows = $stmt->fetchAll(PDO::FETCH_ASSOC) ?: [];
 
-        $mappedRows = array_map(static function (array $row): array {
+        $mappedRows = array_map(static function (array $row) use ($renames): array {
+            $taskTypeCounts = [];
+            foreach (array_keys($renames) as $id) {
+                $taskTypeCounts[$id] = (int)$row["type_{$id}"];
+            }
             $totalMinutes = (int)($row['total_minutes'] ?? 0);
             $productivity = min(100, round(($totalMinutes / 480) * 100, 2));
             $status = $totalMinutes >= 480 ? 'Excellent' : ($totalMinutes >= 300 ? 'Good' : 'Low');
@@ -266,6 +276,7 @@ class ExpertDashboardAnalyticsService {
                 'work_date' => (string)($row['work_date'] ?? ''),
                 'total_minutes' => $totalMinutes,
                 'total_tasks' => (int)($row['total_tasks'] ?? 0),
+                'task_type_counts' => $taskTypeCounts,
                 'interview_support' => (int)($row['interview_support'] ?? 0),
                 'mock_interview' => (int)($row['mock_interview'] ?? 0),
                 'resume_support' => (int)($row['resume_support'] ?? 0),

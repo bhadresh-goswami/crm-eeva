@@ -393,7 +393,7 @@ elseif ($uri === "/expert/daily-report" && $method === "GET") {
     (new ExpertReportsController())->daily($user);
 }
 elseif ($uri === "/expert/send-daily-report" && $method === "POST") {
-    authorize($user,['technical expert']);
+    authorize($user,['expert','technical expert']);
     $expertUserId = is_array($user) ? ($user['id'] ?? null) : ($user->id ?? null);
     (new TaskController())->sendDailyReport($expertUserId);
 }

@@ -1,3 +1,4 @@
+import { taskTypeLabel } from '../../../utils/taskTypeLabels'
 import type { CSSProperties } from 'react'
 import { FiBriefcase, FiCalendar, FiCheckCircle, FiClock, FiFileText, FiLayers, FiUser } from 'react-icons/fi'
 import { getFeedbackConfiguration, type FeedbackFieldConfiguration } from '../api/feedbackApi'
@@ -72,7 +73,7 @@ export const FeedbackDetailsContent = ({ data, showOverall = true }: { data: Fee
   const candidateCode = firstValue(record, ['candidate_code', 'candidate_id'])
   const expertName = firstValue(record, ['assigned_to_name', 'expert_name', 'interviewer_name', 'created_by_name'])
   const infoItems = [
-    { label: 'Task Type', value: taskType, icon: FiLayers },
+    { label: 'Task Type', value: taskTypeLabel(taskType), icon: FiLayers },
     { label: 'Company', value: firstValue(record, ['company_name', 'client_company']), icon: FiBriefcase },
     { label: 'Expert', value: expertName, icon: FiUser },
     { label: 'Session Date', value: firstValue(record, ['due_date', 'task_date', 'created_at']), icon: FiCalendar },
@@ -113,7 +114,7 @@ const FeedbackDetailModal = ({ open, data, onClose }: FeedbackDetailModalProps) 
 
   return <div className="modal fade show d-block feedback-detail-modal" tabIndex={-1} role="dialog" aria-modal="true" aria-labelledby="feedback-detail-title">
     <div className="modal-dialog modal-xl modal-dialog-scrollable"><div className="modal-content border-0 shadow-lg">
-      <div className="modal-header"><div><span className="feedback-detail-kicker">{taskType || 'Performance Evaluation'}</span><h5 className="modal-title" id="feedback-detail-title">Feedback Details</h5></div>
+      <div className="modal-header"><div><span className="feedback-detail-kicker">{taskTypeLabel(taskType) || 'Performance Evaluation'}</span><h5 className="modal-title" id="feedback-detail-title">Feedback Details</h5></div>
         <button type="button" className="btn-close" onClick={onClose} aria-label="Close" /></div>
       <div className="modal-body"><FeedbackDetailsContent data={record} /></div>
       <div className="modal-footer"><button type="button" className="btn btn-outline-secondary px-4" onClick={onClose}>Close</button></div>

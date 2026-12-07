@@ -91,6 +91,8 @@ const AppRoutes = () => {
             <Route path="/reports/feedback-report" element={<FeedbackReport />} />
             <Route path="/reports/feedback-for-client" element={<FeedbackForClientReport />} />
             <Route path="/reports/candidate-performance" element={<CandidatePerformanceReport />} />
+          </Route>
+          <Route element={<ProtectedRoute allowedRoles={['admin', 'manager', 'coordinator']} />}>
             <Route path="/reports/expert-availability" element={<ExpertAvailabilityMatrixReportPage />} />
           </Route>
           <Route path="/clients" element={<ClientsPage />} />

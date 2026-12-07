@@ -9,6 +9,7 @@ export type DailyRow = {
   work_date: string
   total_minutes: number
   total_tasks: number
+  task_type_counts?: Record<number, number>
   interview_support: number
   mock_interview: number
   resume_support: number
