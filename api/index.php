@@ -65,10 +65,11 @@ set_exception_handler(function ($exception) {
         'line' => $exception->getLine(),
     ]);
 
-    http_response_code(500);
+    $databaseUnavailable = $exception instanceof DatabaseUnavailableException;
+    http_response_code($databaseUnavailable ? 503 : 500);
     echo json_encode([
         "success" => false,
-        "message" => "Something went wrong. Please try again."
+        "message" => $databaseUnavailable ? $exception->getMessage() : "Something went wrong. Please try again."
     ]);
 });
 
@@ -462,6 +463,10 @@ elseif ($uri === "/reports/candidate-performance-feedback" && $method === "GET")
 elseif ($uri === "/reports/recalculate-task-duration" && $method === "POST") {
     authorize($user,['admin']);
     (new ManagerReportsController())->recalculateTaskDuration();
+}
+elseif ($uri === "/manager/reports/team-workload" && $method === "GET") {
+    authorize($user, ['admin','manager']);
+    (new ManagerReportsController())->teamWorkload();
 }
 elseif ($uri === "/manager/reports/feedback-pending" && $method === "GET") {
     authorize($user,['admin','manager']);

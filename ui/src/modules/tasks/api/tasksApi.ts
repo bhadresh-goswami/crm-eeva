@@ -266,6 +266,9 @@ export const getTaskPage = async (query: TaskQuery = {}, signal?: AbortSignal): 
   if (query.direction) searchParams.set('direction', query.direction)
   const endpoint = searchParams.toString() ? `/tasks/list?${searchParams.toString()}` : '/tasks/list'
   const response = await apiRequest<unknown>(endpoint, { signal, cache: 'no-store' })
+  if (!response || typeof response !== 'object' || (response as UnknownMap).success === false) {
+    throw new Error('The API did not return valid task data. Please try again.')
+  }
 
   const tasks = getList(response)
     .map((item) => (item && typeof item === 'object' ? normalizeTask(item as UnknownMap) : null))

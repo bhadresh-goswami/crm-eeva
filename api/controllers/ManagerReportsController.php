@@ -11,6 +11,72 @@ class ManagerReportsController {
         $this->conn = $db->connect();
     }
 
+    public function teamWorkload(): void {
+        $from = trim((string)($_GET['from_date'] ?? ''));
+        $to = trim((string)($_GET['to_date'] ?? ''));
+        foreach ([$from, $to] as $value) {
+            if ($value === '') {
+                continue;
+            }
+            $date = DateTimeImmutable::createFromFormat('!Y-m-d', $value);
+            if (!$date || $date->format('Y-m-d') !== $value) {
+                http_response_code(422);
+                echo json_encode(['success' => false, 'message' => 'Enter valid workload dates.']);
+                return;
+            }
+        }
+        if ($from !== '' && $to !== '' && $from > $to) {
+            http_response_code(422);
+            echo json_encode(['success' => false, 'message' => 'The start date must be on or before the end date.']);
+            return;
+        }
+
+        $conditions = [];
+        $params = ['today' => (new DateTimeImmutable('today', new DateTimeZone('America/New_York')))->format('Y-m-d')];
+        if ($from !== '') {
+            $conditions[] = 't.due_date >= :from_date';
+            $params['from_date'] = $from;
+        }
+        if ($to !== '') {
+            $conditions[] = 't.due_date < DATE_ADD(:to_date, INTERVAL 1 DAY)';
+            $params['to_date'] = $to;
+        }
+        $where = $conditions ? 'WHERE ' . implode(' AND ', $conditions) : '';
+
+        $stmt = $this->conn->prepare("
+            SELECT
+                COALESCE(NULLIF(TRIM(u.name), ''), 'Unassigned') AS coordinatorName,
+                SUM(CASE WHEN LOWER(TRIM(ts.name)) = 'assigned' THEN 1 ELSE 0 END) AS assignedTasks,
+                SUM(CASE WHEN LOWER(TRIM(ts.name)) = 'pending' THEN 1 ELSE 0 END) AS pendingTasks,
+                SUM(CASE WHEN LOWER(TRIM(ts.name)) IN ('active', 'in progress', 'in_progress') THEN 1 ELSE 0 END) AS inProgressTasks,
+                SUM(CASE WHEN LOWER(TRIM(ts.name)) = 'completed' THEN 1 ELSE 0 END) AS completedTasks,
+                SUM(CASE WHEN t.due_date < :today AND LOWER(TRIM(COALESCE(ts.name, ''))) NOT IN ('completed', 'cancelled')
+                    THEN 1 ELSE 0 END) AS overdueTasks,
+                SUM(GREATEST(COALESCE(t.duration, 0), 0)) AS totalWorkMinutes
+            FROM tasks t
+            LEFT JOIN task_status_master ts ON ts.id = t.status_id
+            LEFT JOIN task_assignments ta ON ta.id = (
+                SELECT MAX(active_assignment.id)
+                FROM task_assignments active_assignment
+                WHERE active_assignment.task_id = t.id AND active_assignment.is_active = 1
+            )
+            LEFT JOIN users u ON u.id = ta.user_id
+            {$where}
+            GROUP BY coordinatorName
+            ORDER BY coordinatorName
+        ");
+        $stmt->execute($params);
+        $rows = $stmt->fetchAll(PDO::FETCH_ASSOC);
+        foreach ($rows as &$row) {
+            foreach (['assignedTasks', 'pendingTasks', 'inProgressTasks', 'completedTasks', 'overdueTasks', 'totalWorkMinutes'] as $key) {
+                $row[$key] = (int)$row[$key];
+            }
+            $row['totalActiveTasks'] = $row['assignedTasks'] + $row['pendingTasks'] + $row['inProgressTasks'] + $row['overdueTasks'];
+        }
+        unset($row);
+        echo json_encode(['success' => true, 'data' => $rows]);
+    }
+
     private function tableExists(string $table): bool {
         $stmt = $this->conn->prepare("SELECT COUNT(*) FROM information_schema.tables WHERE table_schema = DATABASE() AND table_name = ?");
         $stmt->execute([$table]);
