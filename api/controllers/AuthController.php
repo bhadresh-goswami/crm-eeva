@@ -52,6 +52,7 @@ class AuthController {
             $stmt = $conn->prepare("
                 SELECT * FROM user_sessions 
                 WHERE user_id=? AND created_date=CURDATE()
+                ORDER BY id DESC LIMIT 1
             ");
             $stmt->execute([$user_id]);
             $session = $stmt->fetch(PDO::FETCH_ASSOC);
@@ -63,6 +64,14 @@ class AuthController {
                     VALUES (?, NOW(), 'logged_in', CURDATE())
                 ");
                 $stmt->execute([$user_id]);
+            } elseif ($session['status'] !== 'logged_in') {
+                $stmt = $conn->prepare("
+                    UPDATE user_sessions
+                    SET break_out_time = CASE WHEN status = 'break' THEN NOW() ELSE break_out_time END,
+                        status = 'logged_in', logout_time = NULL
+                    WHERE id = ?
+                ");
+                $stmt->execute([$session['id']]);
             }
 
             // 🔐 TOKEN
@@ -112,68 +121,53 @@ class AuthController {
     }
 
 
-    // ================= BREAK IN =================
     public function breakIn() {
-        $user = authenticate();
-
-        $db = new Database();
-        $conn = $db->connect();
-
-        // 🔥 CHECK CURRENT STATUS
-        $stmt = $conn->prepare("
-            SELECT status FROM user_sessions 
-            WHERE user_id=? AND created_date=CURDATE()
-        ");
-        $stmt->execute([$user->id]);
-        $session = $stmt->fetch(PDO::FETCH_ASSOC);
-
-        if ($session && $session['status'] === 'break') {
-            echo json_encode(["message" => "Already on break"]);
-            return;
-        }
-
-        $stmt = $conn->prepare("
-            UPDATE user_sessions
-            SET break_in_time = NOW(), status='break'
-            WHERE user_id=? AND created_date=CURDATE()
-        ");
-
-        $stmt->execute([$user->id]);
-
-        echo json_encode(["message" => "Break In"]);
+        $this->updateBreakStatus('break');
     }
 
-
-    // ================= BREAK OUT =================
     public function breakOut() {
+        $this->updateBreakStatus('logged_in');
+    }
+
+    private function updateBreakStatus(string $targetStatus): void {
         $user = authenticate();
+        $userId = (int)($user['id'] ?? 0);
 
         $db = new Database();
         $conn = $db->connect();
+        $conn->beginTransaction();
+        try {
+            $stmt = $conn->prepare("
+                SELECT id, status FROM user_sessions
+                WHERE user_id = ? AND created_date = CURDATE()
+                ORDER BY id DESC LIMIT 1 FOR UPDATE
+            ");
+            $stmt->execute([$userId]);
+            $session = $stmt->fetch(PDO::FETCH_ASSOC);
 
-        $stmt = $conn->prepare("
-            SELECT status FROM user_sessions 
-            WHERE user_id=? AND created_date=CURDATE()
-        ");
-        $stmt->execute([$user->id]);
-        $session = $stmt->fetch(PDO::FETCH_ASSOC);
+            if (!$session || !in_array($session['status'], ['logged_in', 'break'], true)) {
+                $conn->rollBack();
+                http_response_code(409);
+                echo json_encode(['message' => 'No active session for today. Please sign in again.']);
+                return;
+            }
 
-        if ($session && $session['status'] !== 'break') {
-            echo json_encode(["message" => "Not in break"]);
-            return;
+            if ($session['status'] !== $targetStatus) {
+                $sql = $targetStatus === 'break'
+                    ? "UPDATE user_sessions SET break_in_time = NOW(), break_out_time = NULL, status = 'break' WHERE id = ?"
+                    : "UPDATE user_sessions SET break_out_time = NOW(), status = 'logged_in' WHERE id = ?";
+                $conn->prepare($sql)->execute([$session['id']]);
+            }
+
+            $conn->commit();
+            echo json_encode(['status' => $targetStatus]);
+        } catch (Throwable $error) {
+            if ($conn->inTransaction()) {
+                $conn->rollBack();
+            }
+            throw $error;
         }
-
-        $stmt = $conn->prepare("
-            UPDATE user_sessions
-            SET break_out_time = NOW(), status='logged_in'
-            WHERE user_id=? AND created_date=CURDATE()
-        ");
-
-        $stmt->execute([$user->id]);
-
-        echo json_encode(["message" => "Break Out"]);
     }
-
 
     // ================= LOGOUT =================
     public function logout() {
@@ -189,7 +183,7 @@ class AuthController {
                 WHERE user_id=? AND created_date=CURDATE()
             ");
 
-            $stmt->execute([$user->id]);
+            $stmt->execute([(int)($user['id'] ?? 0)]);
         } catch (Throwable $e) {
             LoggerService::logWarning('Logout operation fallback', [
                 'error' => $e->getMessage(),
