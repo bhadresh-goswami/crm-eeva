@@ -24,7 +24,7 @@ class FeedbackService {
 
     public function formatFeedback(array $feedback): array {
         $taskType = (string)($feedback['task_type'] ?? '');
-        $key = $this->normalizeTaskType($taskType, isset($feedback['task_type_id']) ? (int)$feedback['task_type_id'] : null);
+        $key = $feedback['template_key'] ?? $this->normalizeTaskType($taskType, isset($feedback['task_type_id']) ? (int)$feedback['task_type_id'] : null);
         if (!isset($this->config[$key])) {
             $feedback['visible_fields'] = [];
             return $feedback;

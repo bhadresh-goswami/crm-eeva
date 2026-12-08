@@ -37,6 +37,7 @@ const Sidebar = ({ isOpen, onClose }: SidebarProps) => {
   const [isReportsOpen, setIsReportsOpen] = useState(false)
   const [isManageOpen, setIsManageOpen] = useState(false)
   const [isInvoiceOpen, setIsInvoiceOpen] = useState(false)
+  const mobileMenu = useRef<HTMLDialogElement>(null)
   const reportsRef = useRef<HTMLDivElement | null>(null)
   const manageRef = useRef<HTMLDivElement | null>(null)
   const invoiceRef = useRef<HTMLDivElement | null>(null)
@@ -44,7 +45,7 @@ const Sidebar = ({ isOpen, onClose }: SidebarProps) => {
   const sections = useMemo<MenuSection[]>(() => {
     if (!user) return []
 
-    if (user.role === 'manager') {
+    if (user?.role === 'manager') {
       return [
         { title: 'Main', items: [
           { label: 'Dashboard', to: roleDashboardPath.manager, icon: 'dashboard' },
@@ -103,7 +104,7 @@ const Sidebar = ({ isOpen, onClose }: SidebarProps) => {
           title: 'System',
           items: [
             { label: 'Users', to: '/users', icon: 'users' },
-            { label: 'Settings', to: '/roles', icon: 'settings' },
+            { label: 'Task Types', to: '/admin/task-types', icon: 'settings' },
           ],
         },
       ]
@@ -143,12 +144,11 @@ const Sidebar = ({ isOpen, onClose }: SidebarProps) => {
     return sections
   }, [user])
 
-  if (!user) return null
   const allItems = sections.flatMap((section) => section.items)
   const reportsItems = allItems.filter((item) => item.to.startsWith('/reports') || item.to.startsWith('/manager/reports'))
-  const orderedLabels = user.role === 'manager' ? ['Dashboard', 'Tasks', 'Invoice'] : ['Dashboard', 'Tasks', 'Task Feedback', 'Payment Correction', 'Invoices', 'Clients', 'POC', 'Candidates']
-  const manageItems = user.role === 'manager' ? allItems.filter((item) => ['Client', 'POC', 'Candidates'].includes(item.label)) : []
-  const invoiceItems = user.role === 'manager' ? allItems.filter((item) => ['Payment Correction', 'Invoice'].includes(item.label)) : []
+  const orderedLabels = user?.role === 'manager' ? ['Dashboard', 'Tasks', 'Invoice'] : ['Dashboard', 'Tasks', 'Task Feedback', 'Payment Correction', 'Invoices', 'Clients', 'POC', 'Candidates', 'Users', 'Task Types']
+  const manageItems = user?.role === 'manager' ? allItems.filter((item) => ['Client', 'POC', 'Candidates'].includes(item.label)) : []
+  const invoiceItems = user?.role === 'manager' ? allItems.filter((item) => ['Payment Correction', 'Invoice'].includes(item.label)) : []
   const primaryItems = orderedLabels
     .map((label) => allItems.find((item) => item.label === label))
     .filter((item): item is MenuItem => Boolean(item))
@@ -174,6 +174,18 @@ const Sidebar = ({ isOpen, onClose }: SidebarProps) => {
     onClose()
   }, [location.pathname, onClose])
 
+
+  useEffect(() => {
+    const modal = mobileMenu.current
+    const mobile = window.matchMedia('(max-width: 1024px)')
+    const sync = () => {
+      if (isOpen && mobile.matches && !modal?.open) modal?.showModal()
+      if ((!isOpen || !mobile.matches) && modal?.open) modal.close()
+    }
+    sync()
+    mobile.addEventListener('change', sync)
+    return () => mobile.removeEventListener('change', sync)
+  }, [isOpen])
 
   useEffect(() => {
     const observer = new MutationObserver(() => {
@@ -251,23 +263,25 @@ const Sidebar = ({ isOpen, onClose }: SidebarProps) => {
         </div>
       </nav>
 
-      <aside className={`mobile-nav-drawer ${isOpen ? 'mobile-nav-drawer--open' : 'mobile-nav-drawer--closed'}`} aria-label="Mobile role navigation">
-        <div className="sidebar__group-links">
-          {primaryItems.map((item) => (
-            <NavLink key={item.to} to={item.to} className={({ isActive }) => `menu-item ${isActive ? 'sidebar__link--active' : ''}`}>
-              <Icon name={item.icon} />
-              <span className="menu-label">{item.label}</span>
-            </NavLink>
-          ))}
-          {reportsItems.map((item) => (
-            <NavLink key={item.to} to={item.to} className={({ isActive }) => `menu-item ${isActive ? 'sidebar__link--active' : ''}`}>
-              <Icon name="reports" />
-              <span className="menu-label">{item.label}</span>
-            </NavLink>
-          ))}
+      <dialog id="mobile-menu" ref={mobileMenu} className="workspace-dialog mobile-nav-dialog" aria-labelledby="mobile-menu-heading"
+        onClose={onClose} onClick={(event) => { if (event.target === event.currentTarget) onClose() }}>
+        <div className="workspace-dialog__header">
+          <h2 id="mobile-menu-heading">Menu</h2>
+          <button className="button" type="button" onClick={onClose}>Close</button>
         </div>
-      </aside>
-      {isOpen ? <button type="button" className="sidebar-backdrop" onClick={onClose} aria-label="Close navigation" /> : null}
+        <nav aria-label="Mobile role navigation">
+          {sections.map((section) => (
+            <section key={section.title}>
+              <h3>{section.title}</h3>
+              {section.items.map((item) => (
+                <NavLink key={item.to} to={item.to} onClick={onClose}>
+                  <Icon name={item.icon} /><span>{item.label}</span>
+                </NavLink>
+              ))}
+            </section>
+          ))}
+        </nav>
+      </dialog>
     </>
   )
 }

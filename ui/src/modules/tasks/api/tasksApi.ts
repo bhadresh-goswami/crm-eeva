@@ -64,6 +64,7 @@ export type PocOption = {
 }
 
 export type TaskTypeOption = {
+  status?: string
   id: number
   name: string
 }
@@ -98,7 +99,7 @@ export type TaskFilterOptions = {
   companies: { id: number; name: string }[]
   statuses: string[]
   assignees: { id: number; name: string }[]
-  task_types: { id: number; name: string }[]
+  task_types: TaskTypeOption[]
   candidates: { id: number; name: string }[]
 }
 
@@ -136,7 +137,7 @@ export const getTaskFilterOptions = async (): Promise<TaskFilterOptions> => {
       : [],
     task_types: Array.isArray(taskTypesRaw)
       ? taskTypesRaw
-          .map((row) => ({ id: Number((row as Record<string, unknown>).id ?? 0), name: String((row as Record<string, unknown>).name ?? '').trim() }))
+          .map((row) => ({ id: Number((row as Record<string, unknown>).id ?? 0), name: String((row as Record<string, unknown>).name ?? '').trim(), status: String((row as UnknownMap).status ?? 'active') }))
           .filter((row) => row.id > 0 && row.name)
       : [],
     candidates: Array.isArray(candidatesRaw)

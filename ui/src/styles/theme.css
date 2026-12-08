@@ -295,3 +295,50 @@ input:focus, select:focus, textarea:focus, .form-control:focus, .form-select:foc
 }
 
 .slot-view-btn:hover { background: #0d8ae5; transform: scale(1.05); }
+
+.workspace-dialog {
+  width: min(96%, 32rem);
+  max-height: 90dvh;
+  overflow: auto;
+  overscroll-behavior: contain;
+  border: 1px solid var(--crm-border, #dce4ef);
+  border-radius: 1rem;
+  padding: 1rem;
+  color: inherit;
+  background: var(--crm-card-bg, white);
+}
+.workspace-dialog::backdrop { background: rgba(15, 23, 42, .56); }
+.workspace-dialog__header, .workspace-panel__heading {
+  display: flex;
+  align-items: start;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: .75rem;
+}
+.workspace-dialog h2, .workspace-panel h1, .workspace-panel h2 { margin: 0; font-size: 1.25rem; }
+.mobile-nav-dialog nav a { display: flex; align-items: center; gap: .75rem; padding: .65rem; min-height: 44px; border-radius: .5rem; text-decoration: none; }
+.mobile-nav-dialog nav a[aria-current="page"] { background: #e9eef6; font-weight: 700; }
+.mobile-nav-dialog nav h3 { margin: 1rem .65rem .4rem; font-size: .875rem; }
+.task-alert-list, .workspace-catalog { list-style: none; padding: 0; margin: .75rem 0 0; }
+.task-alert-list li, .workspace-catalog li { border-top: 1px solid var(--crm-border, #dce4ef); padding: .65rem 0; }
+.workspace-panel { min-width: 0; background: white; padding: clamp(.75rem, 2vw, 1.5rem); border: 1px solid var(--crm-border, #dce4ef); border-radius: 1rem; margin-bottom: 1rem; }
+.workspace-actions { display: flex; flex-wrap: wrap; align-items: center; gap: .75rem; }
+.workspace-actions a { display: inline-flex; align-items: center; min-height: 44px; }
+.workspace-metrics { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 9rem), 1fr)); gap: .75rem; margin: 1rem 0; }
+.workspace-metrics div { border: 1px solid var(--crm-border, #dce4ef); border-radius: .6rem; padding: .75rem; overflow-wrap: anywhere; }
+.workspace-metrics dd { margin: .25rem 0 0; font-size: 1.3rem; font-weight: 700; }
+.workspace-form { display: grid; gap: .75rem; grid-template-columns: repeat(auto-fit, minmax(min(100%, 13rem), 1fr)); align-items: end; }
+.workspace-form h2, .workspace-form .workspace-actions { grid-column: 1 / -1; }
+.workspace-field { display: grid; gap: .375rem; min-width: 0; max-width: 100%; }
+.workspace-field input, .workspace-field select { max-width: 100%; min-width: 0; min-height: 44px; padding: .5rem; border: 1px solid #cbd5e1; background: white; border-radius: .5rem; color: inherit; }
+.workspace-panel > .workspace-field { width: min(12rem, 100%); }
+.workspace-catalog li { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, .7fr) minmax(0, 1fr) auto; gap: .75rem; align-items: center; overflow-wrap: anywhere; }
+@media (max-width: 680px) {
+  .header { flex-wrap: wrap; gap: .5rem; padding-inline: 2%; }
+  .header__actions { flex-wrap: wrap; justify-content: flex-start; gap: .35rem; min-width: 0; }
+  .header__actions .button, .header__menu, .workspace-dialog .button { min-height: 44px; }
+  .workspace-catalog li { grid-template-columns: minmax(0, 1fr) auto; }
+  .workspace-catalog li > span:nth-of-type(2) { grid-column: 1; }
+  .table-wrapper, .roles-table__wrapper, .tasks-table-scroll, .table-responsive { max-width: 100%; overflow-x: auto; }
+  .modal-dialog { max-width: 96%; margin-inline: auto; }
+}

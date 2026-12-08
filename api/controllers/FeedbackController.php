@@ -46,6 +46,18 @@ class FeedbackController {
         ");
         $updateStmt->execute([$completedStatusId, $completionTime, $completionTime, $taskId]);
     }
+    public function template(int $taskId, int $userId, string $role): void {
+        $service = new FeedbackService(new FeedbackRepository((new Database())->connect()));
+        $task = $taskId > 0 ? $service->getTaskContext($taskId, false) : null;
+        if ($task === null || (FeedbackRepository::isExpertRole($role) && (int)$task['active_assignee_id'] !== $userId)) {
+            http_response_code(404);
+            echo json_encode(['message' => 'Task not found.']);
+            return;
+        }
+        $form = $service->formatFeedback($task);
+        echo json_encode(['data' => array_intersect_key($form, array_flip(['task_type', 'task_type_name', 'visible_fields']))]);
+    }
+
     public function create($createdByUserId = null, string $role = ''): void {
         $data = json_decode(file_get_contents("php://input"), true);
         $data = is_array($data) ? $data : [];
@@ -85,7 +97,8 @@ class FeedbackController {
                 return;
             }
 
-            if (!FeedbackEligibility::isEligible((string)$taskContext['task_type'], (string)$taskContext['status_name'], (int)$taskContext['task_type_id'])) {
+            $template = $taskContext['template_key'] ?? FeedbackEligibility::templateKey((string)$taskContext['task_type'], (int)$taskContext['task_type_id']);
+            if (!FeedbackEligibility::isEligible($template, (string)$taskContext['status_name'])) {
                 $conn->rollBack();
                 http_response_code(422);
                 echo json_encode([
@@ -107,7 +120,7 @@ class FeedbackController {
                 return;
             }
 
-            $insertData = $service->prepareCreate($data, FeedbackEligibility::templateKey((string)$taskContext['task_type'], (int)$taskContext['task_type_id']));
+            $insertData = $service->prepareCreate($data, $template);
             $insertData['task_id'] = $taskId;
             $insertData['created_by'] = $createdByUserId;
             $insertData['created_by_id'] = $createdByUserId;

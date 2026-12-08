@@ -1,3 +1,4 @@
+import { apiRequest } from '../../../api/client'
 import { taskTypeLabel } from '../../../utils/taskTypeLabels'
 import { useEffect, useMemo, useState, type ChangeEvent, type CSSProperties } from 'react'
 import {
@@ -95,9 +96,21 @@ const FeedbackModal = ({ open, mode, taskId, taskType = '', onClose, onSubmitted
     if (mode === 'ADD') {
       const nextType = taskType.trim()
       setResolvedTaskType(nextType)
-      setConfiguration(getFeedbackConfiguration(nextType))
+      setConfiguration({})
       setForm({})
-      return
+      const controller = new AbortController()
+      setLoading(true)
+      void apiRequest<{ data: FeedbackRecord }>(`/feedback/template?task_id=${taskId}`, {
+        signal: controller.signal, suppressErrorToast: true,
+      }).then(({ data }) => {
+        setResolvedTaskType(String(data.task_type_name ?? nextType))
+        setConfiguration(getFeedbackConfiguration(String(data.task_type ?? nextType), data.visible_fields))
+      }).catch((error: Error) => {
+        if (!controller.signal.aborted) setError(error.message)
+      }).finally(() => {
+        if (!controller.signal.aborted) setLoading(false)
+      })
+      return () => controller.abort()
     }
 
     const load = async () => {

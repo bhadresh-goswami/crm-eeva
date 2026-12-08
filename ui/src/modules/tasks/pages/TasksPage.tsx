@@ -506,7 +506,7 @@ const TasksPage = () => {
 
   const pocOptions = useMemo(() => pocs.map((poc) => ({ id: poc.id, label: poc.name })), [pocs])
   const candidateOptions = useMemo(() => candidates.map((item) => ({ id: item.id, label: item.name })), [candidates])
-  const taskTypeOptions = useMemo(() => taskTypes.map((item) => ({ id: item.id, label: taskTypeLabel(item.name, item.id) })), [taskTypes])
+  const taskTypeOptions = useMemo(() => taskTypes.map((item) => ({ id: item.id, label: taskTypeLabel(item.name, item.id), active: item.status !== 'inactive' })), [taskTypes])
 
   const assigneeOptions = useMemo(() => filterAssignees, [filterAssignees])
 
@@ -1062,7 +1062,7 @@ const TasksPage = () => {
                 required
                 value={formState.task_type_id}
                 placeholder="Select Task Type"
-                options={taskTypeOptions}
+                options={taskTypeOptions.filter((option) => option.id === Number(formState.task_type_id) || option.active)}
                 error={formErrors.task_type_id}
                 onChange={(selectedId) => setFormState((prev) => ({ ...prev, task_type_id: selectedId }))}
               />

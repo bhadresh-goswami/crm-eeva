@@ -32,7 +32,7 @@ class TaskController {
             $companyRows = $conn->query("SELECT c.id, TRIM({$companyValueExpr}) AS name FROM clients c WHERE TRIM({$companyValueExpr}) <> '' ORDER BY name ASC")->fetchAll(PDO::FETCH_ASSOC);
             $statuses = $conn->query("SELECT DISTINCT TRIM(COALESCE(ts.name, '')) AS value FROM task_status_master ts WHERE TRIM(COALESCE(ts.name, '')) <> '' ORDER BY value ASC")->fetchAll(PDO::FETCH_COLUMN);
             $assignees = $conn->query("SELECT DISTINCT u.id, TRIM(u.name) AS name FROM users u INNER JOIN task_assignments ta ON ta.user_id = u.id WHERE TRIM(COALESCE(u.name, '')) <> '' AND (u.status = 1 OR u.status = 'active' OR u.status = '1' OR u.status IS NULL) ORDER BY name ASC")->fetchAll(PDO::FETCH_ASSOC);
-            $taskTypes = $conn->query("SELECT DISTINCT id, TRIM(name) AS name FROM task_types WHERE TRIM(COALESCE(name, '')) <> '' ORDER BY name ASC")->fetchAll(PDO::FETCH_ASSOC);
+            $taskTypes = $conn->query("SELECT DISTINCT id, TRIM(name) AS name, status FROM task_types WHERE TRIM(COALESCE(name, '')) <> '' ORDER BY name ASC")->fetchAll(PDO::FETCH_ASSOC);
 
             echo json_encode([
                 'success' => true,
@@ -696,6 +696,12 @@ public function downloadFile() {
             $payment_status_id = $conn->query("SELECT id FROM payment_status_master WHERE name='Pending'")->fetchColumn();
 
             $conn->beginTransaction();
+
+            $taskType = $conn->prepare("SELECT id FROM task_types WHERE id = ? AND status = 'active' FOR UPDATE");
+            $taskType->execute([$_POST['task_type_id']]);
+            if (!$taskType->fetchColumn()) {
+                throw new Exception('Select an active task type.');
+            }
 
             // ✅ INSERT TASK
             $stmt = $conn->prepare("
@@ -1406,6 +1412,16 @@ public function downloadFile() {
             $end_time = $dt->format("H:i:s");
 
             $conn->beginTransaction();
+
+            if (!empty($payload['task_type_id'])) {
+                $type = $conn->prepare("SELECT id FROM task_types WHERE id = ? AND (
+                    status = 'active' OR id = (SELECT task_type_id FROM tasks WHERE id = ?)
+                ) FOR UPDATE");
+                $type->execute([$payload['task_type_id'], $payload['task_id']]);
+                if (!$type->fetchColumn()) {
+                    throw new Exception('Select an active task type.');
+                }
+            }
 
             // ✅ UPDATE TASK
             $stmt = $conn->prepare("

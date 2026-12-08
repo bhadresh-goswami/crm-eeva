@@ -3,6 +3,7 @@ import { Navigate, useLocation } from 'react-router-dom'
 import { changePassword } from '../../modules/auth/api/passwordApi'
 import { useAuth } from '../../context/AuthContext'
 import { useAlert } from '../alerts/useAlert'
+import TaskAlertInbox, { removeTaskAlertSubscription } from './TaskAlertInbox'
 import ChangePasswordModal from './ChangePasswordModal'
 
 const sessionStatusLabel: Record<'logged_in' | 'break' | 'logged_out', string> = {
@@ -38,6 +39,7 @@ const Header = ({ onMenuToggle }: HeaderProps) => {
       onConfirm: async () => {
         setIsSubmitting(true)
         try {
+          await Promise.race([removeTaskAlertSubscription().catch(() => undefined), new Promise((resolve) => window.setTimeout(resolve, 1000))])
           await logout()
         } catch {
           // Intentionally ignored: local logout should still succeed.
@@ -82,7 +84,7 @@ const Header = ({ onMenuToggle }: HeaderProps) => {
     <>
       <header className={`header${isTechnicalExpert ? ' header--expert-compact' : ''}`}>
         <div className="header__identity">
-          <button type="button" className="header__menu" onClick={onMenuToggle} aria-label="Toggle sidebar">☰</button>
+          <button type="button" className="header__menu" onClick={onMenuToggle} aria-label="Open menu" aria-haspopup="dialog" aria-controls="mobile-menu">☰</button>
           <div>
             <h1 className="header__title">Welcome, {user.name}</h1>
             <p className="header__meta">{user.role} • {sessionStatusLabel[sessionStatus]}</p>
@@ -90,6 +92,7 @@ const Header = ({ onMenuToggle }: HeaderProps) => {
         </div>
 
         <div className="header__actions" aria-label="Session controls">
+          {!['admin', 'manager', 'coordinator'].includes(user.role) && <TaskAlertInbox key={user.id} userId={user.id} />}
           <button className="button" onClick={() => setIsPasswordModalOpen(true)} disabled={isSubmitting}>Change Password</button>
           <button className="button button--danger" onClick={handleLogout} disabled={isSubmitting}>Logout</button>
         </div>

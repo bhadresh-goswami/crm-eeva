@@ -15,7 +15,8 @@ const labelsByName = new Map(renamedTaskTypes.flatMap((type) =>
 
 export const taskTypeLabel = (value: unknown, id?: number | string | null) => {
   const name = String(value ?? '').trim()
-  const type = renamedTaskTypes.find((item) => item.id === Number(id)) ?? labelsByName.get(normalize(name))
+  const byName = labelsByName.get(normalize(name))
+  const type = name ? byName : renamedTaskTypes.find((item) => item.id === Number(id))
   return type?.short ?? name
 }
 
