@@ -90,7 +90,7 @@ const Sidebar = ({ isOpen, onClose }: SidebarProps) => {
         },
         {
           title: 'Reports',
-          items: [{ label: 'Task Reports', to: '/reports/tasks', icon: 'reports' }, { label: 'Candidate Report', to: '/reports/candidates', icon: 'reports' }, { label: 'Feedback Report', to: '/reports/feedback', icon: 'reports' }, { label: "Today's Expert Availability Report", to: '/reports/expert-availability', icon: 'reports' }],
+          items: [{ label: 'Admin Reports', to: '/admin/reports', icon: 'reports' }, { label: 'Task Reports', to: '/reports/tasks', icon: 'reports' }, { label: 'Candidate Report', to: '/reports/candidates', icon: 'reports' }, { label: 'Feedback Report', to: '/reports/feedback', icon: 'reports' }, { label: "Today's Expert Availability Report", to: '/reports/expert-availability', icon: 'reports' }],
         },
         {
           title: 'CRM',
@@ -145,7 +145,7 @@ const Sidebar = ({ isOpen, onClose }: SidebarProps) => {
   }, [user])
 
   const allItems = sections.flatMap((section) => section.items)
-  const reportsItems = allItems.filter((item) => item.to.startsWith('/reports') || item.to.startsWith('/manager/reports'))
+  const reportsItems = allItems.filter((item) => item.to.startsWith('/reports') || item.to.startsWith('/manager/reports') || item.to === '/admin/reports')
   const orderedLabels = user?.role === 'manager' ? ['Dashboard', 'Tasks', 'Invoice'] : ['Dashboard', 'Tasks', 'Task Feedback', 'Payment Correction', 'Invoices', 'Clients', 'POC', 'Candidates', 'Users', 'Task Types']
   const manageItems = user?.role === 'manager' ? allItems.filter((item) => ['Client', 'POC', 'Candidates'].includes(item.label)) : []
   const invoiceItems = user?.role === 'manager' ? allItems.filter((item) => ['Payment Correction', 'Invoice'].includes(item.label)) : []

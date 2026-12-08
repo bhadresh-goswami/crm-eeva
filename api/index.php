@@ -141,6 +141,17 @@ if ($uri === '/feedback/template' && $method === 'GET') {
     (new FeedbackController())->template((int)($_GET['task_id'] ?? 0), (int)$user['id'], (string)$user['role']);
     exit;
 }
+if ($method === 'GET' && in_array($uri, ['/admin/reporting', '/admin/reporting/filters'], true)) {
+    authorize($user, ['admin']);
+    if (!JWTHandler::signingEnabled()) {
+        http_response_code(503);
+        echo json_encode(['message' => 'Configure signed CRM sessions to use Admin Reports.']);
+        exit;
+    }
+    require_once __DIR__ . '/controllers/AdminReportingController.php';
+    (new AdminReportingController())->handle($uri === '/admin/reporting/filters');
+    exit;
+}
 if ($uri === '/admin/delivery-health' && $method === 'GET') {
     authorize($user, ['admin']);
     require_once __DIR__ . '/services/DeliveryHealth.php';

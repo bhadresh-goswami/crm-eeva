@@ -29,6 +29,7 @@ import InvoiceCreatePage from '../modules/invoices/pages/InvoiceCreatePage'
 import InvoiceDetailPage from '../modules/invoices/pages/InvoiceDetailPage'
 import { useAuth } from '../context/AuthContext'
 import AdminTaskTypesPage from '../modules/admin/AdminTaskTypesPage'
+import AdminReportsPage from '../modules/admin/AdminReportsPage'
 import AdminDashboard from '../modules/dashboard/pages/AdminDashboard'
 import CoordinatorDashboard from '../modules/dashboard/pages/CoordinatorDashboard'
 import ExpertDashboard from '../modules/dashboard/pages/ExpertDashboard'
@@ -57,6 +58,7 @@ const AppRoutes = () => {
           <Route path="/dashboard" element={<DashboardPage />} />
 
           <Route element={<ProtectedRoute allowedRoles={['admin']} />}>
+            <Route path="/admin/reports" element={<AdminReportsPage />} />
             <Route path="/admin/task-types" element={<AdminTaskTypesPage />} />
             <Route path="/admin/dashboard" element={<AdminDashboard />} />
           </Route>
