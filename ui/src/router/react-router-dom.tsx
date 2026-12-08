@@ -160,23 +160,27 @@ type NavLinkProps = {
   children: ReactNode
   className?: string | ((args: NavLinkClassNameArg) => string)
   end?: boolean
+  onClick?: (event: MouseEvent<HTMLAnchorElement>) => void
   to: string
 }
 
-export const NavLink = ({ children, className, end, to }: NavLinkProps) => {
+export const NavLink = ({ children, className, end, onClick, to }: NavLinkProps) => {
   const router = useRouter()
   const isActive = end ? router.pathname === to : router.pathname.startsWith(to)
 
   const resolvedClassName =
     typeof className === 'function' ? className({ isActive }) : className
 
-  const onClick = (event: MouseEvent<HTMLAnchorElement>) => {
+  const handleClick = (event: MouseEvent<HTMLAnchorElement>) => {
+    if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
+    onClick?.(event)
+    if (event.defaultPrevented) return
     event.preventDefault()
     router.navigate(to)
   }
 
   return (
-    <a href={to} className={resolvedClassName} onClick={onClick}>
+    <a href={to} className={resolvedClassName} onClick={handleClick} aria-current={isActive ? 'page' : undefined}>
       {children}
     </a>
   )

@@ -706,6 +706,15 @@ class EmailService
         return [$html, $plain];
     }
 
+    public static function sendAdminDayEndReport(array $recipients, string $date, string $report): array
+    {
+        return self::sendRawEmail(
+            $recipients, [], "Admin day-end report — {$date}",
+            '<pre>' . htmlspecialchars($report, ENT_QUOTES, 'UTF-8') . '</pre>', $report,
+            ['email_type' => 'admin_day_end_report', 'report_date' => $date]
+        );
+    }
+
     private static function sendRawEmail(array $to, array $cc, string $subject, string $htmlBody, string $plainBody, array $context = []): array
     {
         try {

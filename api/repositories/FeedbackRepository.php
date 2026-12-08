@@ -21,7 +21,7 @@ class FeedbackRepository {
             SELECT
                 t.id AS task_id,
                 COALESCE(ts.name, '') AS status_name,
-                tt.id AS task_type_id, COALESCE(tt.name, '') AS task_type,
+                tt.id AS task_type_id, (SELECT template_key FROM task_type_feedback_templates fm WHERE fm.task_type_id = tt.id) AS template_key, COALESCE(tt.name, '') AS task_type,
                 (
                     SELECT ta.user_id
                     FROM task_assignments ta
@@ -99,7 +99,7 @@ class FeedbackRepository {
 
     public function getByTask(int $taskId, ?int $requestUserId = null, string $role = ''): ?array {
         $sql = "
-            SELECT tf.*, tt.id AS task_type_id, COALESCE(tt.name, '') AS task_type
+            SELECT tf.*, tt.id AS task_type_id, (SELECT template_key FROM task_type_feedback_templates fm WHERE fm.task_type_id = tt.id) AS template_key, COALESCE(tt.name, '') AS task_type
             FROM task_feedback tf
             LEFT JOIN tasks t ON t.id = tf.task_id
             LEFT JOIN task_types tt ON tt.id = t.task_type_id
@@ -123,7 +123,7 @@ class FeedbackRepository {
 
     public function getDetail(int $id): ?array {
         $stmt = $this->conn->prepare("
-            SELECT tf.*, tt.id AS task_type_id, COALESCE(tt.name, '') AS task_type
+            SELECT tf.*, tt.id AS task_type_id, (SELECT template_key FROM task_type_feedback_templates fm WHERE fm.task_type_id = tt.id) AS template_key, COALESCE(tt.name, '') AS task_type
             FROM task_feedback tf
             LEFT JOIN tasks t ON t.id = tf.task_id
             LEFT JOIN task_types tt ON tt.id = t.task_type_id
@@ -142,7 +142,7 @@ class FeedbackRepository {
                 tf.*,
                 t.due_date,
                 COALESCE(cand.name, '') AS candidate_name,
-                tt.id AS task_type_id, COALESCE(tt.name, '') AS task_type,
+                tt.id AS task_type_id, (SELECT template_key FROM task_type_feedback_templates fm WHERE fm.task_type_id = tt.id) AS template_key, COALESCE(tt.name, '') AS task_type,
                 COALESCE(ts.name, '') AS task_status,
                 COALESCE(u.name, '') AS assigned_to_name
             FROM task_feedback tf

@@ -122,6 +122,38 @@ elseif ($uri === "/break-out" && $method === "POST") {
 
 $user = authenticate();
 
+if (in_array($uri, ['/task-alerts', '/admin/day-end', '/admin/task-catalog'], true) && !JWTHandler::signingEnabled()) {
+    http_response_code(503);
+    echo json_encode(['message' => 'Configure signed CRM sessions to enable the Sprint 27 workspace.']);
+    exit;
+}
+
+
+if ($uri === '/task-alerts' && in_array($method, ['GET', 'POST'], true)) {
+    require_once __DIR__ . '/controllers/TaskAlertsController.php';
+    (new TaskAlertsController())->handle((int)$user['id'], $method);
+    exit;
+}
+if (str_starts_with($uri, '/users/')) {
+    authorize($user, ['admin']);
+}
+if ($uri === '/feedback/template' && $method === 'GET') {
+    (new FeedbackController())->template((int)($_GET['task_id'] ?? 0), (int)$user['id'], (string)$user['role']);
+    exit;
+}
+if ($uri === '/admin/day-end' && $method === 'GET') {
+    authorize($user, ['admin']);
+    require_once __DIR__ . '/controllers/AdminWorkspaceController.php';
+    (new AdminWorkspaceController())->report();
+    exit;
+}
+if ($uri === '/admin/task-catalog' && in_array($method, ['GET', 'POST'], true)) {
+    authorize($user, ['admin']);
+    require_once __DIR__ . '/controllers/AdminWorkspaceController.php';
+    (new AdminWorkspaceController())->catalog($method);
+    exit;
+}
+
 
 // ===================================================
 // 👥 USERS
