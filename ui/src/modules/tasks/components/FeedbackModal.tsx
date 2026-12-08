@@ -1,3 +1,4 @@
+import { useAuth } from '../../../context/AuthContext'
 import { apiRequest } from '../../../api/client'
 import { taskTypeLabel } from '../../../utils/taskTypeLabels'
 import { useEffect, useMemo, useState, type ChangeEvent, type CSSProperties } from 'react'
@@ -75,6 +76,9 @@ const ratingLabels = ['Not rated', 'Poor', 'Needs Improvement', 'Average', 'Good
 const nextActionSuggestions = ['Mock Interview', 'Technical Training', 'Resume Update', 'Communication Practice', 'Career Counselling', 'Certification', 'Other']
 
 const FeedbackModal = ({ open, mode, taskId, taskType = '', onClose, onSubmitted }: Props) => {
+  const { user } = useAuth()
+  const draftKey = user && taskId ? `crm_feedback_draft_${user.id}_${taskId}` : null
+  const [draftStatus, setDraftStatus] = useState('')
   const [form, setForm] = useState<Record<string, FeedbackValue>>({})
   const [configuration, setConfiguration] = useState<FeedbackFieldConfiguration>({})
   const [resolvedTaskType, setResolvedTaskType] = useState(taskType)
@@ -97,7 +101,14 @@ const FeedbackModal = ({ open, mode, taskId, taskType = '', onClose, onSubmitted
       const nextType = taskType.trim()
       setResolvedTaskType(nextType)
       setConfiguration({})
-      setForm({})
+      setDraftStatus('')
+      try {
+        const saved = draftKey ? localStorage.getItem(draftKey) : null
+        setForm(saved ? JSON.parse(saved) as Record<string, FeedbackValue> : {})
+        if (saved) setDraftStatus('Draft restored from this device.')
+      } catch {
+        setForm({})
+      }
       const controller = new AbortController()
       setLoading(true)
       void apiRequest<{ data: FeedbackRecord }>(`/feedback/template?task_id=${taskId}`, {
@@ -141,7 +152,7 @@ const FeedbackModal = ({ open, mode, taskId, taskType = '', onClose, onSubmitted
     }
 
     void load()
-  }, [open, taskId, mode, taskType])
+  }, [open, taskId, mode, taskType, draftKey])
 
   const sections = useMemo(() => Object.entries(configuration).reduce<Record<string, Array<[string, FeedbackFieldConfiguration[string]]>>>((groups, entry) => {
     const section = entry[1].section
@@ -152,7 +163,7 @@ const FeedbackModal = ({ open, mode, taskId, taskType = '', onClose, onSubmitted
 
   const ratingEntries = useMemo(() => Object.entries(configuration).filter(([, field]) => field.type === 'rating'), [configuration])
   const completion = useMemo(() => {
-    const names = Object.keys(configuration)
+    const names = Object.keys(configuration).filter((name) => configuration[name].required)
     if (names.length === 0) return 0
     return Math.round((names.filter((name) => isPresent(form[name])).length / names.length) * 100)
   }, [configuration, form])
@@ -198,6 +209,7 @@ const FeedbackModal = ({ open, mode, taskId, taskType = '', onClose, onSubmitted
     setError(null)
     try {
       await createFeedback(payload)
+      try { if (draftKey) localStorage.removeItem(draftKey) } catch { /* storage unavailable */ }
       window.dispatchEvent(new CustomEvent(FEEDBACK_SUBMITTED_EVENT, { detail: { taskId, taskType: resolvedTaskType } }))
       onSubmitted()
       setSubmitted(true)
@@ -209,7 +221,16 @@ const FeedbackModal = ({ open, mode, taskId, taskType = '', onClose, onSubmitted
   }
 
   const update = (key: string, value: FeedbackValue) => {
-    setForm((previous) => ({ ...previous, [key]: value }))
+    const next = { ...form, [key]: value }
+    setForm(next)
+    if (draftKey) {
+      try {
+        localStorage.setItem(draftKey, JSON.stringify(next))
+        setDraftStatus('Draft saved on this device.')
+      } catch {
+        setDraftStatus('Could not save a draft on this device.')
+      }
+    }
     setValidation((previous) => {
       if (!previous[key]) return previous
       const next = { ...previous }
@@ -303,7 +324,7 @@ const FeedbackModal = ({ open, mode, taskId, taskType = '', onClose, onSubmitted
             <button type="button" className="btn-close" onClick={onClose} aria-label="Close" />
           </div>
           {!readOnly && !submitted ? <div className="feedback-progress-wrap">
-            <div className="d-flex justify-content-between align-items-center mb-2"><div className="feedback-progress-steps"><span>Information</span><span>Assessment</span><span>Recommendation</span><span>Review</span></div><strong>{completion}%</strong></div>
+            <div className="d-flex justify-content-between align-items-center mb-2"><div className="feedback-progress-steps"><span>Required fields</span></div><strong>{completion}%</strong></div>
             <div className="progress" role="progressbar" aria-label="Feedback completion" aria-valuenow={completion} aria-valuemin={0} aria-valuemax={100}><div className="progress-bar" style={{ width: `${completion}%` }} /></div>
           </div> : null}
           <div className="modal-body feedback-modal-body">
@@ -315,7 +336,7 @@ const FeedbackModal = ({ open, mode, taskId, taskType = '', onClose, onSubmitted
             {!submitted && !readOnly ? <div className="row g-4">
             <div className={readOnly ? 'col-12' : 'col-12 col-lg-8'}><div className="d-flex flex-column gap-3">
               {Object.entries(sections).map(([section, fields]) => {
-                const visibleFields = readOnly ? fields.filter(([name]) => isPresent(form[name])) : fields
+                const visibleFields = fields.filter(([name, field]) => field.required || name === 'next_action')
                 if (visibleFields.length === 0) return null
                 const details = sectionDetails[section] ?? { description: 'Provide a clear, constructive evaluation for this area.', icon: FiClipboard }
                 const SectionIcon = details.icon
@@ -323,9 +344,15 @@ const FeedbackModal = ({ open, mode, taskId, taskType = '', onClose, onSubmitted
                   <div className="card-body"><div className="feedback-section-heading"><span className="feedback-section-icon"><SectionIcon aria-hidden="true" /></span><div><h6>{section}</h6><p>{details.description}</p></div></div><div className="row g-3">{visibleFields.map(([name, field]) => renderField(name, field))}</div></div>
                 </section>
               })}
+              <details className="workspace-panel">
+                <summary>Optional notes and details</summary>
+                <div className="row g-3 mt-1">{Object.entries(configuration)
+                  .filter(([name, field]) => !field.required && name !== 'next_action')
+                  .map(([name, field]) => renderField(name, field))}</div>
+              </details>
             </div></div>
             <aside className="col-12 col-lg-4"><div className="feedback-summary">
-              <div className="d-flex align-items-center justify-content-between"><div><span className="feedback-eyebrow">Live summary</span><h6 className="mb-0">Evaluation snapshot</h6></div><span className="feedback-save-status"><FiCheckCircle /> Draft ready</span></div>
+              <div className="d-flex align-items-center justify-content-between"><div><span className="feedback-eyebrow">Live summary</span><h6 className="mb-0">Evaluation snapshot</h6></div><span className="feedback-save-status"><span role="status">{draftStatus}</span></span></div>
               <div className={`feedback-score feedback-score-${scoreTone}`} style={{ '--score': `${liveScore ?? 0}%` } as CSSProperties}><div><strong>{liveScore ?? '—'}{liveScore === null ? '' : '%'}</strong><span>Overall</span></div></div>
               <p className="feedback-score-message">{scoreMessage}</p>
               <div className="feedback-summary-ratings">{ratingEntries.map(([name, field]) => {

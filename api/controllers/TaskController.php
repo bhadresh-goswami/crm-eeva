@@ -161,7 +161,8 @@ class TaskController {
                     CASE WHEN ta.user_id = ? THEN 1 ELSE 0 END AS is_own_task,
                     {$fileUrlExpr} AS file_url,
                     {$feedbackOverallExpr} AS feedback_overall,
-                    CASE WHEN tfb.id IS NULL THEN 'ADD' ELSE 'VIEW' END AS feedback_action
+                    CASE WHEN tfb.id IS NULL THEN 'ADD' ELSE 'VIEW' END AS feedback_action,
+                    (" . FeedbackEligibility::sql() . ") AS feedback_required
                 FROM tasks t
                 INNER JOIN task_assignments ta ON ta.id = (
                     SELECT ta2.id
@@ -1766,7 +1767,7 @@ public function downloadFile() {
                 return;
             }
 
-            $conn->prepare("UPDATE tasks SET status_id = ?, task_start_time = COALESCE(CONVERT_TZ(UTC_TIMESTAMP(), 'UTC', 'Asia/Kolkata'), NOW()) WHERE id = ?")
+            $conn->prepare("UPDATE tasks SET status_id = ?, task_start_time = DATE_ADD(UTC_TIMESTAMP(), INTERVAL 330 MINUTE) WHERE id = ?")
                 ->execute([(int)$inProgressStatusId, (int)$data->task_id]);
 
 
@@ -1857,8 +1858,8 @@ public function downloadFile() {
             $conn->prepare("
                 UPDATE tasks
                 SET status_id = ?,
-                    task_end_time = COALESCE(CONVERT_TZ(UTC_TIMESTAMP(), 'UTC', 'Asia/Kolkata'), NOW()),
-                    duration = TIMESTAMPDIFF(MINUTE, task_start_time, COALESCE(CONVERT_TZ(UTC_TIMESTAMP(), 'UTC', 'Asia/Kolkata'), NOW()))
+                    task_end_time = DATE_ADD(UTC_TIMESTAMP(), INTERVAL 330 MINUTE),
+                    duration = TIMESTAMPDIFF(MINUTE, task_start_time, DATE_ADD(UTC_TIMESTAMP(), INTERVAL 330 MINUTE))
                 WHERE id = ?
             ")->execute([(int)$statusId, (int)$data->task_id]);
 

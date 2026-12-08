@@ -122,9 +122,9 @@ elseif ($uri === "/break-out" && $method === "POST") {
 
 $user = authenticate();
 
-if (in_array($uri, ['/task-alerts', '/admin/day-end', '/admin/task-catalog'], true) && !JWTHandler::signingEnabled()) {
+if (in_array($uri, ['/task-alerts', '/admin/day-end', '/admin/task-catalog', '/admin/delivery-health', '/manager/expert-availability'], true) && !JWTHandler::signingEnabled()) {
     http_response_code(503);
-    echo json_encode(['message' => 'Configure signed CRM sessions to enable the Sprint 27 workspace.']);
+    echo json_encode(['message' => 'Configure signed CRM sessions to enable these workspace features.']);
     exit;
 }
 
@@ -139,6 +139,18 @@ if (str_starts_with($uri, '/users/')) {
 }
 if ($uri === '/feedback/template' && $method === 'GET') {
     (new FeedbackController())->template((int)($_GET['task_id'] ?? 0), (int)$user['id'], (string)$user['role']);
+    exit;
+}
+if ($uri === '/admin/delivery-health' && $method === 'GET') {
+    authorize($user, ['admin']);
+    require_once __DIR__ . '/services/DeliveryHealth.php';
+    echo json_encode(['data' => DeliveryHealth::summary((new Database())->connect())]);
+    exit;
+}
+if ($uri === '/manager/expert-availability' && $method === 'GET') {
+    authorize($user, ['admin', 'manager']);
+    require_once __DIR__ . '/services/ExpertAvailability.php';
+    echo json_encode(['data' => ExpertAvailability::snapshot((new Database())->connect())]);
     exit;
 }
 if ($uri === '/admin/day-end' && $method === 'GET') {

@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { NavLink } from 'react-router-dom'
 import { apiRequest } from '../../api/client'
 
-type TaskAlert = { id: number; title: string; body: string; task_title: string; delivered_at: string | null }
+type TaskAlert = { id: number; task_id: number; title: string; body: string; task_title: string; delivered_at: string | null }
 type Feed = { data: TaskAlert[]; push_public_key: string | null }
 
 const post = (data: object) => apiRequest('/task-alerts', {
@@ -74,7 +74,7 @@ export default function TaskAlertInbox({ userId }: { userId: string }) {
             const key = `crm_task_alert_${userId}_${alert.id}`
             if (!localStorage.getItem(key)) {
               await registration.showNotification(alert.title, {
-                body: alert.body, data: { url: '/tasks' }, requireInteraction: true, tag: `crm-task-alert-${alert.id}`,
+                body: alert.body, data: { taskId: alert.task_id }, requireInteraction: true, tag: `crm-task-alert-${alert.id}`,
               })
               localStorage.setItem(key, 'shown')
             }
@@ -125,6 +125,26 @@ export default function TaskAlertInbox({ userId }: { userId: string }) {
     }
   }
 
+  const sendTest = async () => {
+    try {
+      if (!desktopSupported() || Notification.permission !== 'granted') {
+        setMessage('Enable desktop alerts before sending a test.')
+        return
+      }
+      const registration = await navigator.serviceWorker.getRegistration('/')
+      if (!registration?.active) {
+        setMessage('Enable desktop alerts on this browser first.')
+        return
+      }
+      await registration.showNotification('CRM test alert', {
+        body: 'This browser can display your task notifications.', tag: 'crm-task-test', requireInteraction: true,
+      })
+      setMessage('Test notification requested on this device.')
+    } catch {
+      setMessage('The browser could not display the test notification.')
+    }
+  }
+
   const markRead = async (id: number) => {
     try {
       await post({ action: 'read', id })
@@ -144,6 +164,7 @@ export default function TaskAlertInbox({ userId }: { userId: string }) {
         <button className="button" type="button" onClick={() => setOpen(false)}>Close</button>
       </div>
       <button className="button" type="button" disabled={enableBusy} onClick={() => void enable()}>Enable desktop alerts</button>
+      <button className="button" type="button" onClick={() => void sendTest()}>Send test alert</button>
       {message && <p role="status">{message}</p>}
       {feedFailed ? <p role="status">The alert inbox is reconnecting.</p> : alerts.length === 0 && <p>No unread task alerts.</p>}
       <ul className="task-alert-list">
@@ -151,7 +172,7 @@ export default function TaskAlertInbox({ userId }: { userId: string }) {
           <strong>{alert.title}</strong>
           <p>{alert.body} {alert.task_title && <span>{alert.task_title}</span>}</p>
           <div className="workspace-actions">
-            <NavLink onClick={() => setOpen(false)} to="/tasks">Open tasks</NavLink>
+            <NavLink onClick={() => setOpen(false)} to={`/tasks?task=${alert.task_id}`}>Open task</NavLink>
             <button className="button" type="button" onClick={() => void markRead(alert.id)}>Mark read</button>
           </div>
         </li>)}

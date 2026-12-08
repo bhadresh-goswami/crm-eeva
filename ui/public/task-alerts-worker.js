@@ -5,14 +5,17 @@ self.addEventListener('push', (event) => {
     body: alert.body,
     tag: `crm-task-alert-${alert.id}`,
     requireInteraction: true,
-    data: { url: '/tasks' },
+    data: { taskId: alert.taskId },
   }))
 })
 
 self.addEventListener('notificationclick', (event) => {
   event.notification.close()
   event.waitUntil((async () => {
-    const url = new URL('/tasks', self.location.origin).href
+    const target = new URL('/tasks', self.location.origin)
+    const taskId = Number(event.notification.data?.taskId)
+    if (Number.isSafeInteger(taskId) && taskId > 0) target.searchParams.set('task', String(taskId))
+    const url = target.href
     const windows = await self.clients.matchAll({ type: 'window', includeUncontrolled: true })
     const existing = windows.find((window) => window.url === url)
     if (existing) return existing.focus()

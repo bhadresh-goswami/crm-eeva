@@ -1,5 +1,5 @@
 import { useMemo, useState, type FormEvent } from 'react'
-import { Navigate, NavLink } from 'react-router-dom'
+import { Navigate, NavLink, useLocation } from 'react-router-dom'
 import { getRoleDashboardPath } from '../../../routes/roleDashboard'
 import { useAuth } from '../../../context/AuthContext'
 
@@ -7,6 +7,7 @@ const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
 
 const LoginPage = () => {
   const { isAuthenticated, login, user } = useAuth()
+  const { search } = useLocation()
 
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
@@ -26,7 +27,9 @@ const LoginPage = () => {
   }, [email, password])
 
   if (isAuthenticated && user) {
-    return <Navigate replace to={getRoleDashboardPath(user.role)} />
+    const task = new URLSearchParams(search).get('task')
+    const resumeTask = (user.role === 'expert' || user.role === 'expertlead') && task && /^[1-9]\d*$/.test(task)
+    return <Navigate replace to={resumeTask ? `/tasks?task=${task}` : getRoleDashboardPath(user.role)} />
   }
 
   const onSubmit = async (event: FormEvent<HTMLFormElement>) => {
