@@ -4,9 +4,18 @@ require_once dirname(__DIR__) . '/config/env.php';
 
 class JWTHandler
 {
+    private static function signingKey(): string
+    {
+        $configured = getenv('CRM_TOKEN_SIGNING_KEY');
+        if ($configured !== false) return $configured;
+
+        $path = dirname(__DIR__) . '/config/session-signing-key.local.php';
+        return is_file($path) && is_readable($path) ? (string)require $path : '';
+    }
+
     public static function signingEnabled(): bool
     {
-        return strlen((string)getenv('CRM_TOKEN_SIGNING_KEY')) >= 32;
+        return strlen(self::signingKey()) >= 32;
     }
 
     public function generateToken($user)
@@ -35,6 +44,6 @@ class JWTHandler
 
     private function signature(string $payload): string
     {
-        return hash_hmac('sha256', $payload, (string)getenv('CRM_TOKEN_SIGNING_KEY'));
+        return hash_hmac('sha256', $payload, self::signingKey());
     }
 }

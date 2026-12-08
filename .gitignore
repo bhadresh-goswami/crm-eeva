@@ -8,3 +8,5 @@ u653761806_supportb2G.sql
 *.sql
 
 /api/vendor/
+
+/api/config/session-signing-key.local.php
