@@ -620,7 +620,7 @@ class EmailService
     /** Pending feedback is an operational backlog, so it includes every eligible task through the report date. */
     private static function fetchPendingFeedbackTasks(PDO $conn, int $userId, string $date): array
     {
-        $eligibleSql = FeedbackEligibility::sql('tt.name', 'ts.name');
+        $eligibleSql = FeedbackEligibility::sql($conn, 'tt.name', 'ts.name');
         $stmt = $conn->prepare("
             SELECT t.id, t.title, DATE(t.due_date) AS task_date,
                    COALESCE(c.name, '') AS candidate_name,

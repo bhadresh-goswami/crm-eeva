@@ -13,3 +13,9 @@ The manager availability panel refreshes every 30 seconds. It uses task activity
 3. Enter part of the feedback, close and reopen the form, then submit the restored draft. The completed task should leave the pending feedback queue.
 4. Confirm the manager sees running work and the next scheduled slot in ET. In the admin dashboard, open the report totals and check their task lists and the job status.
 5. With live settings and approved test recipients, verify a background alert and the day-end email before rollout.
+
+## Production recovery
+
+If the expert dashboard shows SQL error 1146 for `task_type_feedback_templates`, import `api/scripts/sprint_27_workspace.sql` into the database used by the **API host**. Then import `api/scripts/sprint_28_delivery_health.sql`. In phpMyAdmin, select the API database before importing each file. Both migrations create tables only and are safe to run again.
+
+Set `CRM_TOKEN_SIGNING_KEY` in the PHP environment on the API host, using a secret generated with `openssl rand -hex 32`. Use the same key across API instances, reload PHP if the hosting setup requires it, then sign out and sign back in. Run the configured alert and report jobs from the API deployment. The app and API may stay on their existing domains.

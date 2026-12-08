@@ -16,7 +16,7 @@ class CandidatePerformanceReportService {
 
         $params = [];
         $where = $this->buildFilters($query, $params);
-        $where[] = FeedbackEligibility::sql('tt.name', 'tsm.name');
+        $where[] = FeedbackEligibility::sql($this->conn, 'tt.name', 'tsm.name');
         if ($search !== '') {
             $where[] = '(c.name LIKE :search OR cl.company_name LIKE :search)';
             $params[':search'] = '%' . $search . '%';
@@ -90,7 +90,7 @@ class CandidatePerformanceReportService {
         LEFT JOIN task_status_master tsm ON tsm.id = t.status_id
         LEFT JOIN task_feedback tf ON tf.task_id = t.id
         WHERE t.candidate_id = :candidate_id
-          AND " . FeedbackEligibility::sql('tt.name', 'tsm.name') . "
+          AND " . FeedbackEligibility::sql($this->conn, 'tt.name', 'tsm.name') . "
         ORDER BY t.created_at DESC";
         $stmt = $this->conn->prepare($sql);
         $stmt->bindValue(':candidate_id', $candidateId, PDO::PARAM_INT);

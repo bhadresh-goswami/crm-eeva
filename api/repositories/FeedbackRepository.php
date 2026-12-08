@@ -8,6 +8,12 @@ class FeedbackRepository {
 
     public function __construct(private PDO $conn) {}
 
+    private function templateExpression(): string {
+        return SchemaAvailability::hasTable($this->conn, 'task_type_feedback_templates')
+            ? '(SELECT template_key FROM task_type_feedback_templates fm WHERE fm.task_type_id = tt.id)'
+            : 'NULL';
+    }
+
     public function findIdByTaskForUpdate(int $taskId): ?array {
         $stmt = $this->conn->prepare('SELECT id, created_at FROM task_feedback WHERE task_id = ? LIMIT 1 FOR UPDATE');
         $stmt->execute([$taskId]);
@@ -21,7 +27,7 @@ class FeedbackRepository {
             SELECT
                 t.id AS task_id,
                 COALESCE(ts.name, '') AS status_name,
-                tt.id AS task_type_id, (SELECT template_key FROM task_type_feedback_templates fm WHERE fm.task_type_id = tt.id) AS template_key, COALESCE(tt.name, '') AS task_type,
+                tt.id AS task_type_id, {$this->templateExpression()} AS template_key, COALESCE(tt.name, '') AS task_type,
                 (
                     SELECT ta.user_id
                     FROM task_assignments ta
@@ -99,7 +105,7 @@ class FeedbackRepository {
 
     public function getByTask(int $taskId, ?int $requestUserId = null, string $role = ''): ?array {
         $sql = "
-            SELECT tf.*, tt.id AS task_type_id, (SELECT template_key FROM task_type_feedback_templates fm WHERE fm.task_type_id = tt.id) AS template_key, COALESCE(tt.name, '') AS task_type
+            SELECT tf.*, tt.id AS task_type_id, {$this->templateExpression()} AS template_key, COALESCE(tt.name, '') AS task_type
             FROM task_feedback tf
             LEFT JOIN tasks t ON t.id = tf.task_id
             LEFT JOIN task_types tt ON tt.id = t.task_type_id
@@ -123,7 +129,7 @@ class FeedbackRepository {
 
     public function getDetail(int $id): ?array {
         $stmt = $this->conn->prepare("
-            SELECT tf.*, tt.id AS task_type_id, (SELECT template_key FROM task_type_feedback_templates fm WHERE fm.task_type_id = tt.id) AS template_key, COALESCE(tt.name, '') AS task_type
+            SELECT tf.*, tt.id AS task_type_id, {$this->templateExpression()} AS template_key, COALESCE(tt.name, '') AS task_type
             FROM task_feedback tf
             LEFT JOIN tasks t ON t.id = tf.task_id
             LEFT JOIN task_types tt ON tt.id = t.task_type_id
@@ -142,7 +148,7 @@ class FeedbackRepository {
                 tf.*,
                 t.due_date,
                 COALESCE(cand.name, '') AS candidate_name,
-                tt.id AS task_type_id, (SELECT template_key FROM task_type_feedback_templates fm WHERE fm.task_type_id = tt.id) AS template_key, COALESCE(tt.name, '') AS task_type,
+                tt.id AS task_type_id, {$this->templateExpression()} AS template_key, COALESCE(tt.name, '') AS task_type,
                 COALESCE(ts.name, '') AS task_status,
                 COALESCE(u.name, '') AS assigned_to_name
             FROM task_feedback tf
@@ -152,7 +158,7 @@ class FeedbackRepository {
             LEFT JOIN task_status_master ts ON ts.id = t.status_id
             LEFT JOIN task_assignments ta ON ta.task_id = t.id AND ta.is_active = 1
             LEFT JOIN users u ON u.id = ta.user_id
-            WHERE " . FeedbackEligibility::sql('tt.name', 'ts.name') . "
+            WHERE " . FeedbackEligibility::sql($this->conn, 'tt.name', 'ts.name') . "
         ";
         $params = [];
         if (self::isExpertRole($role)) {

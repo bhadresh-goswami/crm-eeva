@@ -1,5 +1,7 @@
 <?php
 
+require_once __DIR__ . '/SchemaAvailability.php';
+
 class FeedbackEligibility {
     private const REQUIRED_TYPES = [
         'interview support', 'interview support - google doc', 'otter support',
@@ -28,10 +30,13 @@ class FeedbackEligibility {
             && in_array(self::templateKey($taskType, $taskTypeId), self::REQUIRED_TYPES, true);
     }
 
-    public static function sql(string $taskTypeExpression = 'tt.name', string $statusExpression = 'ts.name', string $taskTypeIdExpression = 'tt.id'): string {
+    public static function sql(PDO $conn, string $taskTypeExpression = 'tt.name', string $statusExpression = 'ts.name', string $taskTypeIdExpression = 'tt.id'): string {
         $types = implode(', ', array_map(static fn (string $type): string => "'" . str_replace("'", "''", $type) . "'", self::REQUIRED_TYPES));
         $ids = implode(', ', array_keys(require dirname(__DIR__) . '/config/task_type_renames.php'));
-        return "LOWER(TRIM(COALESCE({$statusExpression}, ''))) = 'completed' AND ({$taskTypeIdExpression} IN ({$ids}) OR EXISTS (SELECT 1 FROM task_type_feedback_templates fm WHERE fm.task_type_id = {$taskTypeIdExpression}) OR LOWER(TRIM(COALESCE({$taskTypeExpression}, ''))) IN ({$types}))";
+        $mapping = SchemaAvailability::hasTable($conn, 'task_type_feedback_templates')
+            ? " OR EXISTS (SELECT 1 FROM task_type_feedback_templates fm WHERE fm.task_type_id = {$taskTypeIdExpression})"
+            : '';
+        return "LOWER(TRIM(COALESCE({$statusExpression}, ''))) = 'completed' AND ({$taskTypeIdExpression} IN ({$ids}){$mapping} OR LOWER(TRIM(COALESCE({$taskTypeExpression}, ''))) IN ({$types}))";
     }
 
     private static function normalize(string $value): string {

@@ -3,7 +3,7 @@ import { NavLink } from 'react-router-dom'
 import { apiRequest } from '../../api/client'
 
 type TaskAlert = { id: number; task_id: number; title: string; body: string; task_title: string; delivered_at: string | null }
-type Feed = { data: TaskAlert[]; push_public_key: string | null }
+type Feed = { data: TaskAlert[]; push_public_key: string | null; available?: boolean; message?: string }
 
 const post = (data: object) => apiRequest('/task-alerts', {
   method: 'POST', body: JSON.stringify(data), suppressErrorToast: true,
@@ -37,6 +37,7 @@ export default function TaskAlertInbox({ userId }: { userId: string }) {
   const [open, setOpen] = useState(false)
   const [message, setMessage] = useState('')
   const [enableBusy, setEnableBusy] = useState(false)
+  const [unavailable, setUnavailable] = useState<string | null>(null)
   const [feedFailed, setFeedFailed] = useState(false)
   const publicKey = useRef<string | null>(null)
   const pushEnabled = useRef(false)
@@ -56,6 +57,8 @@ export default function TaskAlertInbox({ userId }: { userId: string }) {
         setAlerts(result.data)
         setFeedFailed(false)
         publicKey.current = result.push_public_key
+        setUnavailable(result.available === false ? result.message ?? 'Task alerts are awaiting server setup.' : null)
+        if (result.available === false) return
         if (!desktopSupported() || Notification.permission !== 'granted') return
         const registration = await navigator.serviceWorker.getRegistration('/')
         if (!registration?.active || !active) return
@@ -163,10 +166,10 @@ export default function TaskAlertInbox({ userId }: { userId: string }) {
         <h2 id="task-alert-heading">Task alerts</h2>
         <button className="button" type="button" onClick={() => setOpen(false)}>Close</button>
       </div>
-      <button className="button" type="button" disabled={enableBusy} onClick={() => void enable()}>Enable desktop alerts</button>
-      <button className="button" type="button" onClick={() => void sendTest()}>Send test alert</button>
+      <button className="button" type="button" disabled={enableBusy || feedFailed || Boolean(unavailable)} onClick={() => void enable()}>Enable desktop alerts</button>
+      <button className="button" type="button" disabled={Boolean(unavailable)} onClick={() => void sendTest()}>Send test alert</button>
       {message && <p role="status">{message}</p>}
-      {feedFailed ? <p role="status">The alert inbox is reconnecting.</p> : alerts.length === 0 && <p>No unread task alerts.</p>}
+      {unavailable ? <p role="status">{unavailable}</p> : feedFailed ? <p role="status">The alert inbox is reconnecting.</p> : alerts.length === 0 && <p>No unread task alerts.</p>}
       <ul className="task-alert-list">
         {alerts.map((alert) => <li key={alert.id}>
           <strong>{alert.title}</strong>

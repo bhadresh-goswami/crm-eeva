@@ -43,7 +43,7 @@ class ExpertDashboardAnalyticsService {
                     THEN t.id
                 END) AS rejected_count,
                 COUNT(DISTINCT CASE
-                    WHEN tf.id IS NULL AND " . FeedbackEligibility::sql('tt.name', 'tsm.name') . "
+                    WHEN tf.id IS NULL AND " . FeedbackEligibility::sql($this->conn, 'tt.name', 'tsm.name') . "
                     THEN t.id
                 END) AS pending_feedback_count
             FROM task_assignments ta
