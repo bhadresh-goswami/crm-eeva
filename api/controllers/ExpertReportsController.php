@@ -26,7 +26,7 @@ class ExpertReportsController {
                 if (in_array($status,['success','rejected'],true)) { $eligible++; if($status==='success')$successful++; }
                 $feedback=trim(strip_tags((string)$task['feedback'])); if($feedback!=='') { $item=['text'=>$feedback,'task_type'=>$type,'candidate_name'=>$task['candidate_name']]; if((float)$task['feedback_score']>=3.5)$positive[]=$item; else $negative[]=$item; }
             } unset($task); ksort($types);
-            $feedbackEligibleSql = FeedbackEligibility::sql('tt.name', 'ts.name');
+            $feedbackEligibleSql = FeedbackEligibility::sql($conn, 'tt.name', 'ts.name');
             $pendingStmt = $conn->prepare("SELECT t.id task_id, DATE(t.due_date) task_date, COALESCE(c.name,'') candidate_name, COALESCE(tt.name,'Unspecified') task_type, t.task_end_time completed_at FROM tasks t LEFT JOIN candidates c ON c.id=t.candidate_id LEFT JOIN task_types tt ON tt.id=t.task_type_id LEFT JOIN task_status_master ts ON ts.id=t.status_id LEFT JOIN task_feedback tf ON tf.id=(SELECT MAX(feedback.id) FROM task_feedback feedback WHERE feedback.task_id=t.id) WHERE EXISTS (SELECT 1 FROM task_assignments ta WHERE ta.task_id=t.id AND ta.user_id=?) AND DATE(t.due_date)<=? AND tf.id IS NULL AND ({$feedbackEligibleSql}) ORDER BY t.due_date DESC,t.id DESC");
             $pendingStmt->execute([$userId,$date]); $pendingFeedback=$pendingStmt->fetchAll(PDO::FETCH_ASSOC);
             $pendingFeedbackCounts=[]; foreach($pendingFeedback as $item){$pendingFeedbackCounts[$item['task_type']]=($pendingFeedbackCounts[$item['task_type']]??0)+1;} ksort($pendingFeedbackCounts);
@@ -146,7 +146,7 @@ class ExpertReportsController {
                 $term = '%' . $search . '%';
                 array_push($params, $term, $term, $term, $term);
             }
-            $eligibleSql = FeedbackEligibility::sql('tt.name', 'ts.name');
+            $eligibleSql = FeedbackEligibility::sql($conn, 'tt.name', 'ts.name');
             if ($feedbackStatus === 'pending') { $where[] = "({$eligibleSql}) AND tf.id IS NULL"; }
             if ($feedbackStatus === 'submitted') { $where[] = 'tf.id IS NOT NULL'; }
             if ($feedbackGroup === 'pending') {

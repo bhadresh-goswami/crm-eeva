@@ -17,7 +17,7 @@ class AdminDayEndReport
         $storage = new DateTimeZone('Asia/Kolkata');
         $start = new DateTimeImmutable($date, $et);
         $end = $start->modify('+1 day');
-        $eligible = FeedbackEligibility::sql('tt.name', 'ts.name');
+        $eligible = FeedbackEligibility::sql($this->conn, 'tt.name', 'ts.name');
         $stmt = $this->conn->prepare("
             SELECT t.id, t.title, ts.name AS status, t.total_amount,
                 t.due_date, t.start_time, t.task_end_time, assignee.name AS expert,

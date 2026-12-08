@@ -2,6 +2,9 @@
 
 require_once dirname(__DIR__) . '/services/TaskAlerts.php';
 
+require_once __DIR__ . '/../services/SchemaAvailability.php';
+require_once __DIR__ . '/../utils/jwt.php';
+
 class TaskAlertsController
 {
     public function handle(int $userId, string $method): void
@@ -11,7 +14,17 @@ class TaskAlertsController
             echo json_encode(['message' => 'Sign in to view task alerts.']);
             return;
         }
-        $alerts = new TaskAlerts((new Database())->connect());
+        if (!JWTHandler::signingEnabled()) {
+            $this->unavailable($method);
+            return;
+        }
+        $conn = (new Database())->connect();
+        if (!SchemaAvailability::hasTable($conn, 'task_alert_events')
+            || !SchemaAvailability::hasTable($conn, 'task_alert_push_subscriptions')) {
+            $this->unavailable($method);
+            return;
+        }
+        $alerts = new TaskAlerts($conn);
         if ($method === 'GET') {
             $publicKey = getenv('TASK_ALERT_VAPID_PUBLIC_KEY');
             $pushConfigured = $publicKey && getenv('TASK_ALERT_VAPID_PRIVATE_KEY')
@@ -43,5 +56,15 @@ class TaskAlertsController
             http_response_code(422);
             echo json_encode(['message' => $error->getMessage()]);
         }
+    }
+    private function unavailable(string $method): void
+    {
+        $message = 'Task alerts are awaiting server setup.';
+        if ($method === 'GET') {
+            echo json_encode(['data' => [], 'push_public_key' => null, 'available' => false, 'message' => $message]);
+            return;
+        }
+        http_response_code(503);
+        echo json_encode(['message' => $message]);
     }
 }

@@ -158,7 +158,7 @@ class ManagerReportsController {
     }
 
     private function completedTaskWhere(): string {
-        return FeedbackEligibility::sql('tt.name', 'tsm.name');
+        return FeedbackEligibility::sql($this->conn, 'tt.name', 'tsm.name');
     }
 
     private function scheduledTimeExpression(string $preferredColumn, string $fallbackColumn): string {

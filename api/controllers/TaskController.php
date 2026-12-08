@@ -59,15 +59,11 @@ class TaskController {
         }
     }
     public function expertTasks($user_id) {
-        ini_set('display_errors', '1');
-        error_reporting(E_ALL);
-
         try {
             $db = new Database();
             $conn = $db->connect();
 
             $expertUserId = (int)$user_id;
-            error_log('expertTasks user_id=' . print_r($expertUserId, true));
 
             $taskColumns = $this->getTableColumns($conn, 'tasks');
             $assignmentColumns = $this->getTableColumns($conn, 'task_assignments');
@@ -162,7 +158,7 @@ class TaskController {
                     {$fileUrlExpr} AS file_url,
                     {$feedbackOverallExpr} AS feedback_overall,
                     CASE WHEN tfb.id IS NULL THEN 'ADD' ELSE 'VIEW' END AS feedback_action,
-                    (" . FeedbackEligibility::sql() . ") AS feedback_required
+                    (" . FeedbackEligibility::sql($conn) . ") AS feedback_required
                 FROM tasks t
                 INNER JOIN task_assignments ta ON ta.id = (
                     SELECT ta2.id
@@ -213,7 +209,7 @@ class TaskController {
                 $query .= " AND LOWER(COALESCE(ts.name, '')) IN ('pending', 'assigned', 'in progress', 'active')";
             }
             if ($feedbackOnly) {
-                $query .= ' AND ' . FeedbackEligibility::sql('tt.name', 'ts.name');
+                $query .= ' AND ' . FeedbackEligibility::sql($conn, 'tt.name', 'ts.name');
             }
 
             $query .= " ORDER BY t.due_date DESC, t.start_time DESC, t.id DESC";
@@ -227,12 +223,11 @@ class TaskController {
                 'data' => $tasks,
             ]);
         } catch (Throwable $e) {
+            LoggerService::logError('Expert tasks failed', ['error' => $e->getMessage()]);
             http_response_code(500);
             echo json_encode([
                 'success' => false,
-                'message' => $e->getMessage(),
-                'file' => $e->getFile(),
-                'line' => $e->getLine(),
+                'message' => 'Unable to load expert tasks. Please try again.',
             ]);
         }
     }
@@ -289,7 +284,7 @@ class TaskController {
             $sortOrder = strtoupper(trim((string)($payload['sort_order'] ?? 'DESC'))) === 'ASC' ? 'ASC' : 'DESC';
             $sortColumn = $allowedSort[$sortByKey] ?? 't.due_date';
 
-            $where = [FeedbackEligibility::sql('tt.name', 'ts.name')];
+            $where = [FeedbackEligibility::sql($conn, 'tt.name', 'ts.name')];
             $params = [];
 
             if ($search !== '') {
