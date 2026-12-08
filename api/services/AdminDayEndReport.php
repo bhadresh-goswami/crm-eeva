@@ -19,20 +19,27 @@ class AdminDayEndReport
         $end = $start->modify('+1 day');
         $eligible = FeedbackEligibility::sql('tt.name', 'ts.name');
         $stmt = $this->conn->prepare("
-            SELECT COUNT(*) AS scheduled,
-                COALESCE(SUM(LOWER(ts.name) IN ('pending','assigned','active','in progress','in_progress')), 0) AS pending,
-                COALESCE(SUM(LOWER(ts.name) IN ('completed','success','rejected')), 0) AS completed,
-                COALESCE(SUM(LOWER(ts.name) IN ('cancelled','canceled')), 0) AS cancelled,
-                COALESCE(SUM(CASE WHEN LOWER(ts.name) IN ('completed','success','rejected') THEN t.total_amount ELSE 0 END), 0) AS revenue,
-                COALESCE(SUM(CASE WHEN {$eligible} AND NOT EXISTS (
+            SELECT t.id, t.title, ts.name AS status, t.total_amount,
+                t.due_date, t.start_time, t.task_end_time, assignee.name AS expert,
+                LOWER(TRIM(ts.name)) IN ('pending','assigned','active','in progress','in_progress') AS pending,
+                LOWER(TRIM(ts.name)) IN ('completed','success','rejected') AS completed,
+                LOWER(TRIM(ts.name)) IN ('cancelled','canceled') AS cancelled,
+                CASE WHEN {$eligible} AND NOT EXISTS (
                     SELECT 1 FROM task_feedback feedback WHERE feedback.task_id = t.id
-                ) THEN 1 ELSE 0 END), 0) AS feedback_pending
+                ) THEN 1 ELSE 0 END AS feedback_pending
             FROM tasks t
             LEFT JOIN task_status_master ts ON ts.id = t.status_id
             LEFT JOIN task_types tt ON tt.id = t.task_type_id
+            LEFT JOIN task_assignments a ON a.id = (
+                SELECT latest.id FROM task_assignments latest
+                WHERE latest.task_id = t.id
+                ORDER BY latest.is_active DESC, latest.id DESC LIMIT 1
+            )
+            LEFT JOIN users assignee ON assignee.id = a.user_id
             WHERE t.due_date BETWEEN :first_day AND :last_day
                 AND TIMESTAMP(t.due_date, COALESCE(t.start_time, '00:00:00')) >= :starts
                 AND TIMESTAMP(t.due_date, COALESCE(t.start_time, '00:00:00')) < :ends
+            ORDER BY t.due_date, t.start_time, t.id
         ");
         $stmt->execute([
             'first_day' => $start->setTimezone($storage)->format('Y-m-d'),
@@ -40,11 +47,24 @@ class AdminDayEndReport
             'starts' => $start->setTimezone($storage)->format('Y-m-d H:i:s'),
             'ends' => $end->setTimezone($storage)->format('Y-m-d H:i:s'),
         ]);
-        $report = $stmt->fetch(PDO::FETCH_ASSOC);
-        foreach (['scheduled', 'pending', 'completed', 'cancelled', 'feedback_pending'] as $key) {
-            $report[$key] = (int)$report[$key];
+        $report = ['date' => $date, 'currency' => 'INR', 'sent_at' => null, 'scheduled' => 0,
+            'pending' => 0, 'completed' => 0, 'cancelled' => 0, 'feedback_pending' => 0, 'rows' => []];
+        $cents = 0;
+        while ($row = $stmt->fetch(PDO::FETCH_ASSOC)) {
+            ++$report['scheduled'];
+            foreach (['pending', 'completed', 'cancelled', 'feedback_pending'] as $key) {
+                $row[$key] = (bool)$row[$key];
+                $report[$key] += (int)$row[$key];
+            }
+            if ($row['completed']) $cents += (int)round((float)$row['total_amount'] * 100);
+            $row['scheduled_at'] = (new DateTimeImmutable($row['due_date'] . ' ' . ($row['start_time'] ?? '00:00:00'), $storage))->format(DATE_ATOM);
+            $row['completed_at'] = $row['task_end_time']
+                ? (new DateTimeImmutable($row['task_end_time'], $storage))->format(DATE_ATOM) : null;
+            unset($row['due_date'], $row['start_time'], $row['task_end_time']);
+            $report['rows'][] = $row;
         }
-        return ['date' => $date, 'currency' => 'INR', 'sent_at' => null] + $report;
+        $report['revenue'] = number_format($cents / 100, 2, '.', '');
+        return $report;
     }
 
     public function saved(string $date): ?array

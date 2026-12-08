@@ -18,6 +18,7 @@ type NavigateOptions = {
 
 type RouterContextValue = {
   pathname: string
+  search: string
   navigate: (to: string, options?: NavigateOptions) => void
 }
 
@@ -29,10 +30,13 @@ type BrowserRouterProps = {
 }
 
 export const BrowserRouter = ({ children }: BrowserRouterProps) => {
-  const [pathname, setPathname] = useState(window.location.pathname)
+  const [location, setLocation] = useState(() => window.location.pathname + window.location.search)
+  const queryStart = location.indexOf('?')
+  const pathname = queryStart === -1 ? location : location.slice(0, queryStart)
+  const search = queryStart === -1 ? '' : location.slice(queryStart)
 
   useEffect(() => {
-    const onPopState = () => setPathname(window.location.pathname)
+    const onPopState = () => setLocation(window.location.pathname + window.location.search)
     window.addEventListener('popstate', onPopState)
 
     return () => window.removeEventListener('popstate', onPopState)
@@ -40,7 +44,7 @@ export const BrowserRouter = ({ children }: BrowserRouterProps) => {
 
   const navigate = useCallback(
     (to: string, options?: NavigateOptions) => {
-      if (to === pathname) {
+      if (to === location) {
         return
       }
 
@@ -50,14 +54,14 @@ export const BrowserRouter = ({ children }: BrowserRouterProps) => {
         window.history.pushState({}, '', to)
       }
 
-      setPathname(to)
+      setLocation(window.location.pathname + window.location.search)
     },
-    [pathname],
+    [location],
   )
 
   const value = useMemo(
-    () => ({ pathname, navigate }),
-    [navigate, pathname],
+    () => ({ pathname, search, navigate }),
+    [navigate, pathname, search],
   )
 
   return <RouterContext.Provider value={value}>{children}</RouterContext.Provider>
@@ -198,7 +202,7 @@ const useRouter = () => {
 
 export const useLocation = () => {
   const router = useRouter()
-  return { pathname: router.pathname }
+  return { pathname: router.pathname, search: router.search }
 }
 
 export const useNavigate = () => {

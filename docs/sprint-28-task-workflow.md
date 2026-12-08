@@ -1,0 +1,15 @@
+# Sprint 28 rollout
+
+Apply the [Sprint 27 migration](../api/scripts/sprint_27_workspace.sql) first, then apply the [Sprint 28 delivery health migration](../api/scripts/sprint_28_delivery_health.sql). The second migration creates one table for job status. It preserves existing CRM tables and data. Deploy the API, UI, service worker, and both scheduled scripts together. Keep the signed session and delivery settings from [Sprint 27](sprint-27-workspace.md).
+
+Assignment, start, and scheduled-end alerts open the task panel for the assigned expert. The existing task workflow records start, end, and feedback. Draft field values are stored in the browser per account and task until submission. A browser test alert verifies local notification display. Queued background push and report email depend on the live provider, task scheduler, and mail configuration.
+
+The manager availability panel refreshes every 30 seconds. It uses task activity as its data source. Next starts display in Eastern Time. The day-end dashboard saves the task rows with each new report snapshot so drill-downs keep the report's original figures. Earlier snapshots retain their totals. Delivery health shows the last job run, the latest report's email status, and expired browser subscriptions detected by the task alert job.
+
+## Rollout check
+
+1. As a manager, assign a task that requires feedback and confirm the expert sees its assignment alert.
+2. As the expert, open the alert and confirm the correct task appears. Start it, end it as completed, and open feedback from that task.
+3. Enter part of the feedback, close and reopen the form, then submit the restored draft. The completed task should leave the pending feedback queue.
+4. Confirm the manager sees running work and the next scheduled slot in ET. In the admin dashboard, open the report totals and check their task lists and the job status.
+5. With live settings and approved test recipients, verify a background alert and the day-end email before rollout.

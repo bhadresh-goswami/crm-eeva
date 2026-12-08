@@ -26,6 +26,7 @@ export type ExpertTaskItem = {
   resume_url: string
   candidate_resume: string
   feedback_action: 'ADD' | 'VIEW'
+  feedback_required: boolean
   feedback_overall: number
 }
 
@@ -60,6 +61,7 @@ const asTask = (item: Record<string, unknown>): ExpertTaskItem => ({
   resume_url: String(item.resume_url ?? item.candidate_resume ?? item.resume ?? '').trim(),
   candidate_resume: String(item.candidate_resume ?? item.resume_url ?? item.resume ?? '').trim(),
   feedback_action: String(item.feedback_action ?? '').trim().toUpperCase() === 'VIEW' ? 'VIEW' : 'ADD',
+  feedback_required: Number(item.feedback_required) === 1,
   feedback_overall: Number(item.feedback_overall ?? 0),
 })
 

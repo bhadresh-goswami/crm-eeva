@@ -16,7 +16,28 @@ class AdminWorkspaceController
         }
         $reports = new AdminDayEndReport((new Database())->connect());
         $saved = $reports->saved($date);
-        echo json_encode(['data' => ($saved ?? $reports->calculate($date)) + ['snapshot' => $saved !== null]]);
+        $report = $saved ?? $reports->calculate($date);
+        $rows = $report['rows'] ?? null;
+        unset($report['rows']);
+        $metric = $_GET['metric'] ?? null;
+        if ($metric !== null) {
+            if (!in_array($metric, ['scheduled', 'pending', 'completed', 'cancelled', 'revenue', 'feedback_pending'], true)) {
+                http_response_code(422);
+                echo json_encode(['message' => 'Choose a report metric.']);
+                return;
+            }
+            $field = $metric === 'revenue' ? 'completed' : $metric;
+            $items = $rows === null ? null : array_values(array_filter($rows,
+                static fn (array $row): bool => $field === 'scheduled' || $row[$field]));
+            $page = max(1, (int)($_GET['page'] ?? 1));
+            $perPage = 25;
+            $count = count($items ?? []);
+            $page = min($page, max(1, (int)ceil($count / $perPage)));
+            echo json_encode(['data' => ['rows' => $items === null ? null : array_slice($items, ($page - 1) * $perPage, $perPage),
+                'page' => $page, 'pages' => max(1, (int)ceil($count / $perPage)), 'total' => $count]]);
+            return;
+        }
+        echo json_encode(['data' => $report + ['snapshot' => $saved !== null, 'details_available' => $rows !== null]]);
     }
 
     public function catalog(string $method): void

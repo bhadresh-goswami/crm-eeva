@@ -1,3 +1,4 @@
+import ExpertAvailabilityPanel from '../components/ExpertAvailabilityPanel'
 import { taskTypeLabel } from '../../../utils/taskTypeLabels'
 import { useEffect, useMemo, useState } from 'react'
 import { NavLink } from 'react-router-dom'
@@ -372,6 +373,8 @@ const ManagerDashboard = () => {
             })}
       </div>
       {summaryError ? <p className="dashboard-notice">{summaryError}</p> : null}
+
+      <ExpertAvailabilityPanel />
 
       <PendingFeedbackOverview
         title="Pending Feedback Overview"
