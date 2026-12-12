@@ -154,7 +154,7 @@ class DashboardController {
     // ==============================
     // ✅ TASKS BY STATUS (FIXED)
     // ==============================
-    public function tasksByStatus() {
+    public function tasksByStatus(bool $managerSections = false) {
         $db = new Database();
         $conn = $db->connect();
         $assignmentOrderColumn = in_array('created_at', $this->getTableColumns($conn, 'task_assignments'), true)
@@ -163,6 +163,21 @@ class DashboardController {
 
         $status = $_GET['status'] ?? 'Pending';
         $date = $_GET['date'] ?? null;
+
+        $conditions = 'LOWER(ts.name) = LOWER(?)';
+        $params = [$status];
+        if ($managerSections) {
+            $conditionByStatus = [
+                'pending' => "LOWER(ts.name) = 'pending' AND ta.user_id IS NULL",
+                'assigned' => "(LOWER(ts.name) = 'assigned' OR (LOWER(ts.name) = 'pending' AND ta.user_id IS NOT NULL))",
+                'in progress' => "LOWER(ts.name) IN ('active', 'in progress')",
+            ];
+            $section = $conditionByStatus[strtolower(trim((string)$status))] ?? null;
+            if ($section !== null) {
+                $conditions = $section;
+                $params = [];
+            }
+        }
 
         $query = "
             SELECT 
@@ -199,10 +214,9 @@ class DashboardController {
             )
             LEFT JOIN users u ON ta.user_id = u.id
 
-            WHERE LOWER(ts.name) = LOWER(?)
+            WHERE {$conditions}
         ";
 
-        $params = [$status];
         if ($date) {
             $query .= " AND DATE(t.due_date) = ?";
             $params[] = $date;
@@ -219,7 +233,7 @@ class DashboardController {
         $tasks = $stmt->fetchAll(PDO::FETCH_ASSOC);
 
         foreach ($tasks as &$task) {
-            $task['short_description'] = substr(strip_tags($task['description']), 0, 80) . '...';
+            $task['short_description'] = substr(strip_tags((string)$task['description']), 0, 80) . '...';
         }
 
         error_log("[DashboardController::tasksByStatus] input_status={$status}; input_date={$date}; rows=" . count($tasks));
@@ -446,6 +460,73 @@ class DashboardController {
         return array_map(static fn ($row) => (string)$row['Field'], $rows);
     }
 
+
+    public function managerExpertSessions(): void {
+        $conn = (new Database())->connect();
+        $rows = $conn->query("
+            SELECT u.id, u.name,
+                CASE
+                    WHEN latest_session.status = 'logged_out' THEN 'offline'
+                    WHEN latest_session.login_time IS NULL
+                         OR latest_session.login_time < NOW() - INTERVAL 8 HOUR THEN 'unknown'
+                    WHEN latest_session.status = 'break' THEN 'break'
+                    WHEN latest_session.status = 'logged_in' THEN 'signed_in'
+                    ELSE 'unknown'
+                END AS session_status
+            FROM users u
+            JOIN roles r ON r.id = u.role_id
+            LEFT JOIN user_sessions latest_session ON latest_session.id = (
+                SELECT latest.id FROM user_sessions latest
+                WHERE latest.user_id = u.id
+                ORDER BY latest.created_date DESC, latest.id DESC LIMIT 1
+            )
+            WHERE LOWER(TRIM(r.name)) IN ('expert', 'technical expert')
+                AND LOWER(u.status) = 'active'
+            ORDER BY u.name, u.id
+        ")->fetchAll(PDO::FETCH_ASSOC);
+        echo json_encode(['success' => true, 'data' => $rows]);
+    }
+
+    public function managerRevenue(): void {
+        $zone = new DateTimeZone('America/New_York');
+        $today = new DateTimeImmutable('today', $zone);
+        $from = (string)($_GET['from'] ?? $today->modify('first day of this month')->format('Y-m-d'));
+        $to = (string)($_GET['to'] ?? $today->format('Y-m-d'));
+        $start = DateTimeImmutable::createFromFormat('!Y-m-d', $from, $zone);
+        $end = DateTimeImmutable::createFromFormat('!Y-m-d', $to, $zone);
+        if (!$start || !$end || $start->format('Y-m-d') !== $from || $end->format('Y-m-d') !== $to
+            || $start > $end || $start->diff($end)->days > 365) {
+            http_response_code(422);
+            echo json_encode(['success' => false, 'message' => 'Choose a valid invoice date range of up to 366 days.']);
+            return;
+        }
+
+        // Filter by creation timestamp using ET day boundaries. MySQL compares the
+        // converted instants in the session timezone, including during DST changes.
+        $stmt = (new Database())->connect()->prepare("
+            SELECT i.id, UNIX_TIMESTAMP(i.created_at) AS created_at_epoch,
+                COALESCE(NULLIF(TRIM(i.currency), ''), 'INR') AS currency,
+                COALESCE(c.company_name, c.name, 'Unknown client') AS client_name,
+                i.client_id, COALESCE(i.total_amount, 0) AS billed,
+                LEAST(GREATEST(COALESCE(i.total_amount, 0), 0), GREATEST(0,
+                    COALESCE(payment.collected, CASE WHEN i.status = 'paid'
+                        THEN i.total_amount ELSE items.paid_amount END, 0))) AS collected
+            FROM invoices i
+            LEFT JOIN clients c ON c.id = i.client_id
+            LEFT JOIN (
+                SELECT invoice_id, SUM(COALESCE(amount_paid, 0)) AS collected
+                FROM invoice_payments GROUP BY invoice_id
+            ) payment ON payment.invoice_id = i.id
+            LEFT JOIN (
+                SELECT invoice_id, SUM(COALESCE(amount, 0)) AS paid_amount
+                FROM invoice_items WHERE status IN ('paid', 'settled') GROUP BY invoice_id
+            ) items ON items.invoice_id = i.id
+            WHERE i.created_at >= FROM_UNIXTIME(?) AND i.created_at < FROM_UNIXTIME(?)
+            ORDER BY i.created_at, i.id
+        ");
+        $stmt->execute([$start->getTimestamp(), $end->modify('+1 day')->getTimestamp()]);
+        echo json_encode(['success' => true, 'data' => $stmt->fetchAll(PDO::FETCH_ASSOC)]);
+    }
 
     // ==============================
     // ✅ EXPERT LIST

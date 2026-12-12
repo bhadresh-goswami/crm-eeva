@@ -151,7 +151,11 @@ export const getManagerDashboardSummary = async () => {
   return normalizeSummary(response) as DashboardSummary
 }
 
-export const getManagerTasksByStatus = async (status: ManagerTaskStatus) => getTasksByStatusRequest(status)
+export const getManagerTasksByStatus = async (status: ManagerTaskStatus, signal?: AbortSignal) => {
+  const params = new URLSearchParams({ status: managerStatusMap[status], manager_sections: '1' })
+  const response = await apiRequest<unknown>(`/dashboard/tasks-by-status?${params}`, { signal, suppressErrorToast: true })
+  return asArray<Record<string, unknown>>(response).map(task => normalizeTask({ ...task, status }))
+}
 
 export const getManagerAvailableExperts = async ({
   taskDate,

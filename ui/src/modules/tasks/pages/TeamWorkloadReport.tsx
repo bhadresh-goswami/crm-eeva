@@ -120,21 +120,25 @@ const TeamWorkloadReport = () => {
   const [pageSize, setPageSize] = useState(10)
   const [sort, setSort] = useState<SortState>({ key: 'coordinatorName', direction: 'asc' })
 
-  const loadReport = async () => {
+  const loadReport = async (signal?: AbortSignal) => {
     try {
       setLoading(true)
       setError(null)
-      setTasks(await getTasks())
+      const loadedTasks = await getTasks({}, { signal, suppressErrorToast: true })
+      if (!signal?.aborted) setTasks(loadedTasks)
     } catch (loadError) {
+      if (signal?.aborted) return
       setError(loadError instanceof Error ? loadError.message : 'Unable to load team workload report.')
       setTasks([])
     } finally {
-      setLoading(false)
+      if (!signal?.aborted) setLoading(false)
     }
   }
 
   useEffect(() => {
-    void loadReport()
+    const controller = new AbortController()
+    void loadReport(controller.signal)
+    return () => controller.abort()
   }, [])
 
   useEffect(() => {
@@ -245,7 +249,7 @@ const TeamWorkloadReport = () => {
 
   return (
     <PageContainer title={user?.role === 'manager' ? undefined : "Team Workload Report"} description={user?.role === 'manager' ? undefined : "Coordinator workload distribution and performance."}>
-      {user?.role === 'manager' ? <ManagerWorkspaceHeader title="Business insights and operational analytics." subtitle="Analyze workload, productivity, task trends, and performance metrics." /> : null}
+      {user?.role === 'manager' ? <ManagerWorkspaceHeader title="Team Workload" subtitle="Track task volume, time worked, and workload by coordinator." /> : null}
       <div className="filter-card mb-3">
         <div className="row g-3 align-items-end">
           <div className="col-12 col-md-3">
@@ -269,12 +273,12 @@ const TeamWorkloadReport = () => {
           </div>
           <div className="col-12 col-md-2 d-flex gap-2">
             <button className="btn btn-outline-secondary w-100" type="button" onClick={() => { setSearch(''); setCoordinator('all'); setFromDate(''); setToDate('') }}>Reset</button>
-            <button className="btn btn-primary w-100" type="button" onClick={loadReport}>Apply</button>
+            <button className="btn btn-primary w-100" type="button" disabled={loading} onClick={() => void loadReport()}>Refresh</button>
           </div>
         </div>
       </div>
 
-      {error ? <p className="dashboard-notice">{error}</p> : null}
+      {error ? <div className="alert alert-warning d-flex flex-wrap justify-content-between align-items-center gap-2 mb-0" role="alert"><span>{error}</span><button type="button" className="btn btn-outline-secondary btn-sm" onClick={() => void loadReport()}>Retry</button></div> : null}
 
       <div className="table-card">
         <div className="d-flex flex-wrap justify-content-between align-items-center gap-2 p-2">
@@ -285,8 +289,8 @@ const TeamWorkloadReport = () => {
             </select>
           </div>
           <div className="d-flex gap-2">
-            <button className="btn btn-success btn-sm" type="button" onClick={() => exportRows('csv')}><BsDownload className="me-1" />Export CSV</button>
-            <button className="btn btn-success btn-sm" type="button" onClick={() => exportRows('xls')}><BsDownload className="me-1" />Export Excel</button>
+            <button className="btn btn-outline-primary btn-sm" type="button" disabled={loading || Boolean(error) || sortedRows.length === 0} onClick={() => exportRows('csv')}><BsDownload className="me-1" />Export CSV</button>
+            <button className="btn btn-primary btn-sm" type="button" disabled={loading || Boolean(error) || sortedRows.length === 0} onClick={() => exportRows('xls')}><BsDownload className="me-1" />Export Excel</button>
           </div>
         </div>
         <div className="table-wrapper manager-reports-table__wrapper">
@@ -314,7 +318,7 @@ const TeamWorkloadReport = () => {
               {loading ? (
                 <tr><td colSpan={9} className="text-center">Loading...</td></tr>
               ) : pagedRows.length === 0 ? (
-                <tr><td colSpan={9} className="text-center">No workload data found.</td></tr>
+                <tr><td colSpan={9} className="text-center">{error ? 'Workload data could not be loaded.' : 'No workload data found.'}</td></tr>
               ) : pagedRows.map((row) => (
                 <tr key={row.coordinatorName}>
                   <td>{row.coordinatorName}</td>
