@@ -14,7 +14,7 @@ const FeedbackPendingReport = () => (
       { key: 'assignedBy', label: 'Assigned By' },
       { key: 'dueDate', label: 'Due Date' },
       { key: 'schedule', label: 'Schedule' },
-      { key: 'duration', label: 'Duration' },
+      { key: 'duration', label: 'Duration (min)' },
       { key: 'action', label: 'Action' },
     ]}
   />

@@ -27,6 +27,9 @@ export type TaskRecord = {
   has_attachment: boolean
   resume_url: string
   can_assign: boolean
+  assigned_at?: string
+  assigned_by_id?: string
+  assigned_by_name?: string
   task_start_time?: string
   task_end_time?: string
 }
@@ -669,6 +672,19 @@ export const updateTaskPrices = async (updates: Array<{ task_id: number; amount:
   })
 }
 
+const normalizeReportTask = (raw: UnknownMap): TaskRecord => ({
+  ...normalizeTask(raw),
+  due_date: String(raw.due_date ?? ''),
+  time_start: String(raw.time_start ?? ''),
+  time_end: String(raw.time_end ?? ''),
+  assigned_at: String(raw.assigned_at ?? ''),
+  assigned_by_id: String(raw.assigned_by_id ?? ''),
+  assigned_by_name: String(raw.assigned_by ?? ''),
+  task_start_time: String(raw.task_start_time ?? ''),
+  task_end_time: String(raw.task_end_time ?? ''),
+  duration: raw.duration == null ? Number.NaN : Number(raw.duration),
+})
+
 export const getTaskReport = async (query: {
   status?: string
   from_date?: string
@@ -689,7 +705,7 @@ export const getTaskReport = async (query: {
   const endpoint = params.toString() ? `/reports/tasks?${params.toString()}` : '/reports/tasks'
   const response = await apiRequest<unknown>(endpoint)
   return getList(response)
-    .map((item) => (item && typeof item === 'object' ? normalizeTask(item as UnknownMap) : null))
+    .map((item) => (item && typeof item === 'object' ? normalizeReportTask(item as UnknownMap) : null))
     .filter((item): item is TaskRecord => Boolean(item?.id))
 }
 

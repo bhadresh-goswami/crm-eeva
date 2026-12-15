@@ -902,6 +902,7 @@ const TasksPage = () => {
                   <th><button type="button" className="table-sort" onClick={() => handleSort('assigned_to_name')}>Assign To {sortIndicator('assigned_to_name')}</button></th>
                   <th><button type="button" className="table-sort" onClick={() => handleSort('due_date')}>Due Date {sortIndicator('due_date')}</button></th>
                   <th><button type="button" className="table-sort" onClick={() => handleSort('time_start')}>Time {sortIndicator('time_start')}</button></th>
+                  <th>Duration (min)</th>
                   <th>File</th>
                 </tr>
               </thead>
@@ -971,6 +972,7 @@ const TasksPage = () => {
                       <td>{task.assigned_to_name || '—'}</td>
                       <td>{formatDisplayDate(task.due_date)}</td>
                       <td>{formatTime(task.time_start)} – {formatTime(task.time_end)}</td>
+                      <td>{task.duration > 0 ? task.duration : '—'}</td>
                       <td>
                         {task.file_url || task.has_attachment ? (
                           <button
@@ -1196,6 +1198,7 @@ const TasksPage = () => {
                       <th>Assign To</th>
                       <th>Time Start</th>
                       <th>Time End</th>
+                      <th>Duration (min)</th>
                       <th>File</th>
                       <th>Description</th>
                       <th>Action</th>
@@ -1211,6 +1214,7 @@ const TasksPage = () => {
                         <td>{task.assigned_to_name || '—'}</td>
                         <td>{formatTime(task.time_start)}</td>
                         <td>{formatTime(task.time_end)}</td>
+                        <td>{task.duration > 0 ? task.duration : '—'}</td>
                         <td>
                           {task.file_url ? (
                             <button className="button users-icon-btn action-btn" type="button" title="Download file" onClick={() => void handleDownloadFile(task.file_url)}>

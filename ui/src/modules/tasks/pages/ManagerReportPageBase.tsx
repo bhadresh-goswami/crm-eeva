@@ -1,3 +1,4 @@
+import { plannedMinutes, extraMinutes } from '../../../utils/taskTiming'
 import { taskTypeLabel } from '../../../utils/taskTypeLabels'
 import { useEffect, useMemo, useState } from 'react'
 import { useLocation } from 'react-router-dom'
@@ -172,6 +173,12 @@ Skipped: ${result.skipped} tasks`,
   }
 
   const mapValue = (row: Record<string, unknown>, key: string) => {
+    if (key === 'planned' || key === 'extra') {
+      const start = String(row.scheduled_start_time ?? '')
+      const end = String(row.scheduled_end_time ?? '')
+      if (key === 'planned') return plannedMinutes(start, end) ?? '—'
+      return extraMinutes(start, end, Number(row.duration ?? NaN)) ?? '—'
+    }
     if (key === 'schedule') return getReportScheduleText(row)
 
     const mapping: Record<string, string[]> = {

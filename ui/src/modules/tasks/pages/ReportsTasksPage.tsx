@@ -1,10 +1,11 @@
+import { plannedMinutes, extraMinutes } from '../../../utils/taskTiming'
 import { taskTypeLabel } from '../../../utils/taskTypeLabels'
 import { useEffect, useMemo, useState } from 'react'
 import PageContainer from '../../../shared/components/PageContainer'
 import ManagerWorkspaceHeader from '../../../shared/components/ManagerWorkspaceHeader'
 import ExpertWorkspaceHeader from '../../../shared/components/ExpertWorkspaceHeader'
 import { useAuth } from '../../../context/AuthContext'
-import { getTaskAssignmentReport, getTaskReport, getTaskTypes, type TaskRecord, type TaskTypeOption } from '../api/tasksApi'
+import { getTaskReport, getTaskTypes, type TaskRecord, type TaskTypeOption } from '../api/tasksApi'
 import { getExpertTasks } from '../api/expertTasksApi'
 import ExpertDailyReportPage from './ExpertDailyReportPage'
 
@@ -67,20 +68,7 @@ const ReportsTasksPage = () => {
 
         setTasks(mappedRows)
       } else {
-        const [taskRows, assignmentRows] = await Promise.all([
-          getTaskReport({ status: status || undefined, from_date: fromDate || undefined, to_date: toDate || undefined, task_type_id: taskTypeId ? Number(taskTypeId) : undefined }),
-          getTaskAssignmentReport({ status: status || undefined, from_date: fromDate || undefined, to_date: toDate || undefined }),
-        ])
-
-        const assignmentMap = new Map<number, string>()
-        assignmentRows.forEach((row) => assignmentMap.set(row.task_id, row.assigned_to_name))
-
-        const merged = taskRows.map((row) => ({
-          ...row,
-          assigned_to_name: assignmentMap.get(row.id) ?? row.assigned_to_name,
-        }))
-
-        setTasks(merged)
+        setTasks(await getTaskReport({ status: status || undefined, from_date: fromDate || undefined, to_date: toDate || undefined, task_type_id: taskTypeId ? Number(taskTypeId) : undefined }))
       }
       setCurrentPage(1)
     } catch (loadError) {
@@ -110,27 +98,6 @@ const ReportsTasksPage = () => {
     cancelled: tasks.filter((task) => task.status === 'cancelled').length,
   }), [tasks])
 
-
-  const formatTime = (datetime?: string) => {
-    if (!datetime) return '--'
-
-    const date = new Date(datetime)
-    if (Number.isNaN(date.getTime())) return '--'
-
-    return date.toLocaleTimeString([], {
-      hour: '2-digit',
-      minute: '2-digit',
-      hour12: true,
-    })
-  }
-
-  const formatTimeValue = (value: string) => {
-    if (!value) return '-'
-    const normalized = value.includes(' ') ? value.replace(' ', 'T') : `1970-01-01T${value}`
-    const date = new Date(normalized)
-    if (Number.isNaN(date.getTime())) return '-'
-    return date.toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit', hour12: true, timeZone: 'Asia/Kolkata' })
-  }
 
   if (isExpertRole) return <ExpertDailyReportPage />
 
@@ -199,21 +166,29 @@ const ReportsTasksPage = () => {
               <thead className="table-light">
                 <tr>
                   <th>ID</th>
+                  <th>Task</th>
+                  <th>Assigned By</th>
+                  <th>Assigned At</th>
                   <th>Status</th>
-                  <th>Date</th>
+                  <th>Due Date</th>
                   <th>Candidate</th>
                   <th>Assigned To</th>
-                  <th>Start</th>
-                  <th>End</th>
+                  <th>Scheduled Start (IST)</th>
+                  <th>Scheduled End (IST)</th>
                   <th>Actual Time</th>
-                  <th>Duration</th>
+                  <th>Planned (min)</th>
+                  <th>Duration (min)</th>
+                  <th>Overtime (min)</th>
                 </tr>
               </thead>
 
               <tbody>
-                {loading ? <tr><td colSpan={9} className="text-center text-muted py-4">Loading...</td></tr> : paginatedTasks.length > 0 ? paginatedTasks.map((task) => (
+                {loading ? <tr><td colSpan={14} className="text-center text-muted py-4">Loading...</td></tr> : paginatedTasks.length > 0 ? paginatedTasks.map((task) => (
                   <tr key={task.id}>
                     <td>{task.id}</td>
+                    <td>{task.title || task.task_type || '--'}</td>
+                    <td>{task.assigned_by_name || '--'}</td>
+                    <td>{task.assigned_at || '--'}</td>
 
                     <td>
                       <span className={`badge ${
@@ -231,24 +206,26 @@ const ReportsTasksPage = () => {
                     <td>{task.candidate || '--'}</td>
                     <td>{task.assigned_to_name || '--'}</td>
 
-                    <td>{formatTimeValue(task.time_start) || '--'}</td>
-                    <td>{formatTimeValue(task.time_end) || '--'}</td>
+                    <td>{task.time_start || '--'}</td>
+                    <td>{task.time_end || '--'}</td>
 
                     <td>
                       {(task.task_start_time || task.task_end_time) ? (
                         <>
-                          {formatTime(task.task_start_time)} / {formatTime(task.task_end_time)}
+                          {task.task_start_time || '--'} / {task.task_end_time || '--'}
                         </>
                       ) : (
                         '-- / --'
                       )}
                     </td>
 
-                    <td>{Number.isFinite(task.duration) && task.duration > 0 ? `${task.duration} mins` : '--'}</td>
+                    <td>{plannedMinutes(task.time_start, task.time_end) ?? '--'}</td>
+                    <td>{Number.isFinite(task.duration) ? task.duration : '--'}</td>
+                    <td>{extraMinutes(task.time_start, task.time_end, task.duration) ?? '--'}</td>
                   </tr>
                 )) : (
                   <tr>
-                    <td colSpan={9} className="text-center text-muted py-4">
+                    <td colSpan={14} className="text-center text-muted py-4">
                       No tasks found
                     </td>
                   </tr>

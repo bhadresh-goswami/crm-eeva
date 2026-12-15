@@ -1,4 +1,5 @@
 <?php
+require_once dirname(__DIR__) . '/services/TaskDuration.php';
 
 require_once dirname(__DIR__) . '/models/FeedbackModel.php';
 require_once dirname(__DIR__) . '/services/FeedbackEligibility.php';
@@ -159,12 +160,7 @@ class ManagerReportsController {
             } else {
                 $limitClause = $this->paginateClause($params);
             }
-            $durationExpr = "CASE
-                WHEN t.duration IS NOT NULL THEN t.duration
-                WHEN t.start_time IS NOT NULL AND t.end_time IS NOT NULL THEN GREATEST(TIMESTAMPDIFF(MINUTE, t.start_time, t.end_time), 0)
-                WHEN t.task_start_time IS NOT NULL AND t.task_end_time IS NOT NULL THEN GREATEST(TIMESTAMPDIFF(MINUTE, t.task_start_time, t.task_end_time), 0)
-                ELSE 0
-            END";
+            $durationExpr = TaskDuration::actualMinutesSql('tsm');
             $sql = "SELECT DISTINCT
                 t.id AS task_id,
                 COALESCE(cd.name, 'N/A') AS candidate_name,
@@ -173,6 +169,7 @@ class ManagerReportsController {
                 COALESCE(u.name, feedback_expert.name, 'N/A') AS technical_expert,
                 DATE(t.due_date) AS due_date,
                 {$durationExpr} AS duration,
+                ta.assigned_at, t.task_start_time, t.task_end_time,
                 COALESCE(t.task_start_time, t.start_time) AS eastern_source_time,
                 COALESCE(tsm.name, 'N/A') AS status_name,
                 COALESCE(tsm.name, 'N/A') AS task_status,
@@ -267,7 +264,7 @@ class ManagerReportsController {
     }
 
     public function feedbackPending(): void { $this->runListReport('tf.id IS NULL', $this->completedTaskWhere(), true, true); }
-    public function tasksSummary(): void { $this->runListReport(); }
+    public function tasksSummary(): void { $this->runListReport('', '', true, true); }
     public function feedbackReport(): void { $this->runListReport('tf.id IS NOT NULL', $this->completedTaskWhere(), true, true); }
 
     public function feedbackForClient(): void {

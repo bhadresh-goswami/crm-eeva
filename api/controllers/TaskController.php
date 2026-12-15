@@ -1,4 +1,5 @@
 <?php
+require_once dirname(__DIR__) . '/services/TaskDuration.php';
 
 require_once dirname(__DIR__) . "/config/database.php";
 require_once dirname(__DIR__) . "/services/EmailService.php";
@@ -1139,6 +1140,7 @@ public function downloadFile() {
             $assignmentOrderColumn = in_array('created_at', $this->getTableColumns($conn, 'task_assignments'), true)
                 ? 'created_at'
                 : 'id';
+            $actualMinutes = TaskDuration::actualMinutesSql('ts');
             $query = "
                 SELECT
                     t.id,
@@ -1146,7 +1148,9 @@ public function downloadFile() {
                     DATE(t.created_at) AS created_at,
                     t.task_start_time,
                     t.task_end_time,
-                    t.duration,
+                    {$actualMinutes} AS duration,
+                    t.due_date, t.start_time AS time_start, t.end_time AS time_end,
+                    ta.assigned_at, ta.assigned_by AS assigned_by_id, assigner.name AS assigned_by, tt.name AS task_type,
                     t.total_amount,
                     LOWER(COALESCE(ts.name, 'pending')) AS status,
                     COALESCE(cl.company_name, cl.name, '') AS company_name,
@@ -1165,21 +1169,27 @@ public function downloadFile() {
                     LIMIT 1
                 )
                 LEFT JOIN users u ON u.id = ta.user_id
+                LEFT JOIN users assigner ON assigner.id = ta.assigned_by
+                LEFT JOIN task_types tt ON tt.id = t.task_type_id
                 WHERE 1=1
             ";
             $params = [];
 
             if (!empty($_GET['status'])) {
-                $query .= " AND LOWER(COALESCE(ts.name, '')) = LOWER(?)";
+                $query .= " AND LOWER(REPLACE(ts.name, ' ', '_')) = LOWER(?)";
                 $params[] = (string)$_GET['status'];
             }
             if (!empty($_GET['from_date'])) {
-                $query .= " AND DATE(t.created_at) >= ?";
+                $query .= " AND t.due_date >= ?";
                 $params[] = (string)$_GET['from_date'];
             }
             if (!empty($_GET['to_date'])) {
-                $query .= " AND DATE(t.created_at) <= ?";
+                $query .= " AND t.due_date <= ?";
                 $params[] = (string)$_GET['to_date'];
+            }
+            if (!empty($_GET['task_type_id'])) {
+                $query .= " AND t.task_type_id = ?";
+                $params[] = (int)$_GET['task_type_id'];
             }
             if (!empty($_GET['client_id'])) {
                 $query .= " AND t.client_id = ?";
