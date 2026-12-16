@@ -55,6 +55,7 @@ final class TaskTiming
         $quality = match (true) {
             !$row['task_start_time'] && strtolower($row['status'])==='completed' => 'Missing start',
             !$row['task_end_time'] && strtolower($row['status'])==='completed' => 'Missing end',
+            $row['task_start_time'] && $row['task_end_time'] && $row['task_end_time'] < $row['task_start_time'] => 'End before start',
             !$known => 'Timezone unverified',
             !$start && !$end && !$running && strtolower($row['status']) !== 'completed' => 'Not started',
             !$start => 'Missing start',

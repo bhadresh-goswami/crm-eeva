@@ -4,9 +4,10 @@ import { useAuth } from '../../../context/AuthContext'
 import ExpertDailyReportPage from './ExpertDailyReportPage'
 import { getManagerReportTaskDetails } from '../api/tasksApi'
 import { FeedbackDetailsContent } from '../components/FeedbackDetailModal'
+import TimingEditor from './TimingEditor'
 import './taskTimingReport.css'
 
-type Entry = { event: string; at: string; actor?: string; expert?: string; schedule?: string }
+type Entry = { reason?:string; event: string; at: string; actor?: string; expert?: string; schedule?: string }
 type Row = {
   id: number; status: string; title: string; task_type: string; candidate: string; company: string
   due_date: string; expert: string; coordinator: string; assigned_at: string; quality: string
@@ -41,7 +42,7 @@ const exportRows = (rows: Row[]) => {
   setTimeout(() => URL.revokeObjectURL(link.href), 1000)
 }
 
-function Calculation({ row, close }: { row: Row; close: () => void }) {
+function Calculation({ row, close, saved }: { row: Row; close: () => void; saved:()=>void }) {
   const {user} = useAuth()
   const [feedback,setFeedback]=useState<Record<string,unknown>|null>(null)
   const [feedbackError,setFeedbackError]=useState(false)
@@ -74,9 +75,10 @@ function Calculation({ row, close }: { row: Row; close: () => void }) {
       <summary>Task &amp; feedback details</summary>
       {feedback ? <FeedbackDetailsContent data={feedback}/> : feedbackError ? 'Unable to load details' : 'Loading…'}
     </details>}
+    {user?.role==='admin' && <TimingEditor task={row.id} saved={saved}/>}
     <h5>Task history</h5>
     {failed ? 'Unable to load history' : events === null ? 'Loading…' : events.length === 0 ? 'No recorded events' : events.map((event,index) =>
-      <p key={index}><strong>{event.event}</strong> {event.expert} {event.actor && 'by '+event.actor}<br/>{event.at}<br/>{event.schedule}</p>)}
+      <p key={index}><strong>{event.event}</strong> {event.expert} {event.actor && 'by '+event.actor}<br/>{event.at}<br/>{event.schedule}{event.reason && <em>{event.reason}</em>}</p>)}
   </dialog>
 }
 
@@ -103,10 +105,20 @@ function Activity({ summary, admin }: {summary:boolean; admin:boolean}) {
     return ()=>{ active=false; clearInterval(interval) }
   },[revision])
   const change=(key:string,value:string)=>{setFilters(prev=>({...prev,[key]:value}));setPage(0)}
+  function matchesTiming(row: Row) {
+    switch (filters.check) {
+      case 'Review': return review(row)
+      case 'Overdue': return row.quality==='Running' && Number(row.late_end)>0
+      case 'Duration mismatch': return row.clock_mismatch || row.quality==='Duration mismatch'
+      case 'Missing end': return row.quality==='Missing end' || (row.status==='Completed' && row.end_missing)
+      case 'Timezone unverified': return row.zone_unknown
+      default: return !filters.check || row.quality===filters.check
+    }
+  }
   const filtered=rows.filter(row=>fields.every(key=>!filters[key] || row[key]===filters[key]) &&
     (!filters.from || row.due_date>=filters.from) && (!filters.to || row.due_date<=filters.to) &&
     (!filters.search || [`TAS-${row.id}`,row.title,row.candidate,row.company].join(' ').toLowerCase().includes(filters.search.toLowerCase())) &&
-    (!filters.check || (filters.check==='Review' ? review(row) : filters.check==='Overdue' ? row.quality==='Running' && Number(row.late_end)>0 : filters.check==='Duration mismatch' ? row.clock_mismatch || row.quality==='Duration mismatch' : row.quality===filters.check)))
+    matchesTiming(row))
   const total=filtered.reduce((sum,row)=>sum+(row.actual_seconds??0),0)
   const current=Math.min(page,Math.max(0,Math.ceil(filtered.length/20)-1))
   return <section className="timing-report">
@@ -120,7 +132,7 @@ function Activity({ summary, admin }: {summary:boolean; admin:boolean}) {
       {fields.map(key=><label key={key}>{key.replace('_',' ')}<select value={filters[key]||''} onChange={e=>change(key,e.target.value)}>
         <option value="">All</option>{[...new Set(rows.map(r=>r[key]).filter(Boolean))].sort().map(value=><option key={value}>{value}</option>)}</select></label>)}
       <label>Timing<select value={filters.check||''} onChange={e=>change('check',e.target.value)}><option value="">All</option>
-        {['Running','Overdue','Review','Matches','Duration mismatch','Missing start','Missing end','Timezone unverified','Not started'].map(k=><option key={k}>{k}</option>)}</select></label>
+        {['Running','Overdue','Review','Matches','Duration mismatch','End before start','Missing start','Missing end','Timezone unverified','Not started'].map(k=><option key={k}>{k}</option>)}</select></label>
       <button className="btn btn-link" onClick={()=>{setFilters({});setPage(0)}}>Reset</button>
     </div>
     <div className="timing-stats"><strong>{filtered.length} tasks</strong><span>{duration(total)} measured · {filtered.filter(r=>r.actual_seconds!=null).length} timed tasks</span>
@@ -138,6 +150,6 @@ function Activity({ summary, admin }: {summary:boolean; admin:boolean}) {
       </tr>)}</tbody></table></div>
     {!message && !filtered.length && <p>No matching tasks.</p>}
     <footer><button disabled={!current} onClick={()=>setPage(current-1)}>Previous</button> Page {current+1} of {Math.max(1,Math.ceil(filtered.length/20))} <button disabled={(current+1)*20>=filtered.length} onClick={()=>setPage(current+1)}>Next</button></footer>
-    {selected&&<Calculation row={selected} close={()=>setSelected(null)}/>}
+    {selected&&<Calculation row={selected} close={()=>setSelected(null)} saved={()=>{setSelected(null);refresh(n=>n+1)}}/>}
   </section>
 }

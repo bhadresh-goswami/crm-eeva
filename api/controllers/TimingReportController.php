@@ -66,7 +66,7 @@ final class TimingReportController
         foreach ($query as $event) {
             $data=json_decode($event['metadata'],true);
             $events[]=['event'=>$event['event_type'],'at'=>TaskTiming::eastern($event['recorded_utc']),
-                'actor'=>$event['actor'],'expert'=>$event['expert'],
+                'actor'=>$event['actor'],'expert'=>$event['expert'],'reason'=>$data['reason']??null,
                 'schedule'=>isset($data['date']) ? trim($data['date'].' '.($data['start']??'').' – '.($data['end']??'')).' ET' : null];
         }
         $legacy=$db->prepare("SELECT a.assigned_utc,e.name expert,u.name actor FROM task_assignments a

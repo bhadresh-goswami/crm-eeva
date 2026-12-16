@@ -45,3 +45,15 @@ The timing report selects the active assignment first, then the latest historica
 ## Checks
 
 Run `php api/tests/TaskTimingTest.php`, the remaining PHP test scripts, `node --test ui/tests/taskTiming.test.mjs` and `npm run build` from ui for the last command. Tests include overnight work, missing timestamps, mismatches and both daylight-saving changes.
+
+## Correct individual records
+
+Before migration, run `api/scripts/audit_task_timing.sql` in a separate database session. It works with the legacy task tables and only reads data. The first result shows counts per status. The second lists completed tasks that have missing endpoints, reversed times or a duration mismatch. A matching interval alone cannot prove the timezone.
+
+After the migration and deployment, sign in as an administrator and open **Reports → Task Reports → View calculation → Correct timing**. Managers and coordinators can review calculations. Only an administrator can preview or save corrections.
+
+1. Select the task and check the recorded values against independent evidence. A last comment or feedback timestamp can help investigate, but it does not establish when work started or finished.
+2. Choose actual work, schedule or assignment. For unverified values select the confirmed source timezone separately for each timestamp or enter the corrected Eastern value manually. Leave uncertain groups unchecked. Actual work corrections require both endpoints and a finished task.
+3. Record the reason and evidence. Preview the proposed Eastern dates, seconds and whole minutes. A preview writes nothing.
+4. Save only after reviewing. Changes are transactional. A concurrent change requires reopening the record. Task history stores the administrator, reason and before/after values. The form preserves assignment identity and completion status.
+5. Reopen the calculation to verify the result. Ambiguous or nonexistent Eastern wall times require separate review. Avoid bulk timezone assumptions for mixed historical records.
