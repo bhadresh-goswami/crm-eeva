@@ -758,7 +758,7 @@ export type TechVsTasksSummaryRow = {
   expert_id: number
   task_id: string
   technical_expert: string
-  total_completed_hours: number
+  total_completed_hours: number | null
   completed_count: number
   success_count: number
   rejected_count: number
@@ -773,7 +773,7 @@ export type TechVsTaskDetailRow = {
   status: string
   task_date: string
   est_time: string
-  duration: number
+  duration: number | null
   feedback_status: string
   average_score: number | null
   assigned_by: string
@@ -783,14 +783,14 @@ export const getTechVsTasksSummary = async (query: Record<string, string | numbe
   const params = new URLSearchParams()
   Object.entries(query).forEach(([k, v]) => { if (v !== '' && v !== undefined && v !== null) params.set(k, String(v)) })
   const endpoint = params.toString() ? `/manager/reports/tech-vs-tasks?${params.toString()}` : '/manager/reports/tech-vs-tasks'
-  const response = await apiRequest<unknown>(endpoint)
+  const response = await apiRequest<unknown>(endpoint,{suppressErrorToast:true})
   return getList(response).map((item) => {
     const row = item as UnknownMap
     return {
       expert_id: asNumber(row.expert_id),
       task_id: String(row.task_id ?? ''),
       technical_expert: String(row.technical_expert ?? ''),
-      total_completed_hours: asNumber(row.total_completed_hours),
+      total_completed_hours: row.total_completed_hours == null ? null : asNumber(row.total_completed_hours),
       completed_count: asNumber(row.completed_count),
       success_count: asNumber(row.success_count),
       rejected_count: asNumber(row.rejected_count),
@@ -814,7 +814,7 @@ export const getTechVsTaskDetails = async (payload: Record<string, string | numb
       status: String(row.status ?? row.status_name ?? row.task_status ?? ''),
       task_date: String(row.task_date ?? ''),
       est_time: String(row.est_time ?? ''),
-      duration: asNumber(row.duration),
+      duration: row.duration == null ? null : asNumber(row.duration),
       feedback_status: String(row.feedback_status ?? ''),
       average_score: row.average_score === null ? null : asNumber(row.average_score),
       assigned_by: String(row.assigned_by ?? ''),
@@ -846,7 +846,7 @@ export const getManagerReportList = async (endpoint: string, filters: ManagerRep
   Object.entries(filters).forEach(([k, v]) => {
     if (v !== '' && v !== undefined && v !== null) params.set(k, String(v))
   })
-  const response = await apiRequest<Record<string, unknown>>(`${endpoint}?${params.toString()}`)
+  const response = await apiRequest<Record<string, unknown>>(`${endpoint}?${params.toString()}`,{suppressErrorToast:true})
   return {
     items: getList(response),
     total_records: asNumber(response.total_records),
@@ -875,6 +875,8 @@ export const getManagerReportTaskDetails = async (taskId: number) => {
 
 export type ExpertAvailabilityMatrixFilters = { date?: string; expert_id?: string; task_type_id?: string; status?: string }
 export type ExpertAvailabilityMatrixResponse = {
+  legacy_zone?: string | null
+  invalid_slots?: number
   date: string
   experts: Array<{ id: number; name: string }>
   slots: Array<{ slot_key: string; est_label: string; tasks_by_expert: Record<string, { candidate_name: string; task_type: string; status_key: string }> }>
@@ -885,7 +887,7 @@ export const getExpertAvailabilityMatrixReport = async (filters: ExpertAvailabil
   const params = new URLSearchParams()
   Object.entries(filters).forEach(([k,v])=>{ if(v) params.set(k, String(v)) })
   const endpoint = params.toString() ? `/manager/reports/expert-availability-matrix?${params.toString()}` : '/manager/reports/expert-availability-matrix'
-  const response = await apiRequest<Record<string, unknown>>(endpoint)
+  const response = await apiRequest<Record<string, unknown>>(endpoint,{suppressErrorToast:true})
   const data = (response.data && typeof response.data === 'object' ? response.data : {}) as Record<string, unknown>
   return data as unknown as ExpertAvailabilityMatrixResponse
 }

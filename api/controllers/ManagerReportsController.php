@@ -296,6 +296,11 @@ class ManagerReportsController {
 
     public function recalculateTaskDuration(): void {
         try {
+            if ($this->timingExpressions()['duration'] === 'NULL') {
+                http_response_code(409);
+                echo json_encode(['success'=>false,'message'=>'Duration recalculation requires verified task timestamps.']);
+                return;
+            }
             $skipped=(int)$this->conn->query("SELECT COUNT(*) FROM tasks WHERE clock_verified=0 OR task_start_time IS NULL OR task_end_time IS NULL OR task_start_time>task_end_time")->fetchColumn();
             $sql = "UPDATE tasks SET duration=TIMESTAMPDIFF(MINUTE,task_start_time,task_end_time)
                 WHERE clock_verified=1 AND task_end_time>=task_start_time AND (duration IS NULL OR duration=0)";
@@ -309,7 +314,8 @@ class ManagerReportsController {
             ]);
         } catch (Throwable $e) {
             http_response_code(500);
-            echo json_encode(['success' => false, 'message' => $e->getMessage()]);
+            error_log(__METHOD__.': '.$e->getMessage());
+            echo json_encode(['success'=>false,'message'=>'Unable to process this report. Please retry.']);
         }
     }
 
@@ -382,7 +388,8 @@ class ManagerReportsController {
             ]);
         } catch (Throwable $e) {
             http_response_code(500);
-            echo json_encode(['success' => false, 'message' => $e->getMessage()]);
+            error_log(__METHOD__.': '.$e->getMessage());
+            echo json_encode(['success'=>false,'message'=>'Unable to process this report. Please retry.']);
         }
     }
 
@@ -414,7 +421,8 @@ class ManagerReportsController {
             echo json_encode(['success' => true, 'data' => $stmt->fetchAll(PDO::FETCH_ASSOC)]);
         } catch (Throwable $e) {
             http_response_code(500);
-            echo json_encode(['success' => false, 'message' => $e->getMessage()]);
+            error_log(__METHOD__.': '.$e->getMessage());
+            echo json_encode(['success'=>false,'message'=>'Unable to process this report. Please retry.']);
         }
     }
 
@@ -488,7 +496,8 @@ class ManagerReportsController {
             echo json_encode(['success' => true, 'data' => $rows]);
         } catch (Throwable $e) {
             http_response_code(500);
-            echo json_encode(['success' => false, 'message' => $e->getMessage()]);
+            error_log(__METHOD__.': '.$e->getMessage());
+            echo json_encode(['success'=>false,'message'=>'Unable to process this report. Please retry.']);
         }
     }
 
@@ -529,7 +538,8 @@ class ManagerReportsController {
             echo json_encode(['success' => true, 'data' => FeedbackModel::map($row)]);
         } catch (Throwable $e) {
             http_response_code(500);
-            echo json_encode(['success' => false, 'message' => $e->getMessage()]);
+            error_log(__METHOD__.': '.$e->getMessage());
+            echo json_encode(['success'=>false,'message'=>'Unable to process this report. Please retry.']);
         }
     }
 
@@ -553,20 +563,35 @@ class ManagerReportsController {
             $expertsStmt->execute();
             $experts = $expertsStmt->fetchAll(PDO::FETCH_ASSOC);
 
-            $taskWhere = ['ta.user_id IS NOT NULL', 't.scheduled_start_utc >= :start_utc', 't.scheduled_start_utc < :end_utc'];
-            $params = [':start_utc' => $startUtc, ':end_utc' => $endUtc];
+            $legacyZone = null;
+            $taskWhere = ['ta.user_id IS NOT NULL'];
+            $slotSelect = $this->timingExpressions()['scheduledStart'];
+            if ($slotSelect === 'NULL') {
+                // Same source default as migrate_task_timing.php. Convert in PHP
+                // because shared MySQL hosts may lack named time zone tables.
+                $legacyZone = new DateTimeZone(getenv('CRM_LEGACY_SCHEDULE_ZONE') ?: 'Asia/Kolkata');
+                $slotSelect = 'TIMESTAMP(t.due_date,t.start_time)';
+                $taskWhere[] = 't.due_date BETWEEN :first_day AND :last_day AND t.start_time IS NOT NULL';
+                $params = [
+                    ':first_day'=>(clone $startEastern)->setTimezone($legacyZone)->format('Y-m-d'),
+                    ':last_day'=>(clone $endEastern)->modify('-1 second')->setTimezone($legacyZone)->format('Y-m-d'),
+                ];
+            } else {
+                $taskWhere[] = 't.scheduled_start_utc >= :start_utc AND t.scheduled_start_utc < :end_utc';
+                $params = [':start_utc'=>$startUtc, ':end_utc'=>$endUtc];
+            }
             if ($expertId !== null) { $taskWhere[] = 'ta.user_id = :expert_id'; $params[':expert_id'] = $expertId; }
             if ($taskTypeId !== null) { $taskWhere[] = 't.task_type_id = :task_type_id'; $params[':task_type_id'] = $taskTypeId; }
             if ($status !== '') { $taskWhere[] = 'LOWER(REPLACE(tsm.name, " ", "_")) = :status'; $params[':status'] = $status; }
 
             $taskSql = "SELECT ta.user_id expert_id, cd.name candidate_name, tt.name task_type, LOWER(REPLACE(COALESCE(tsm.name,'assigned'),' ','_')) status_key,
-                t.scheduled_start_utc as slot_utc
+                {$slotSelect} AS slot_start
                 FROM tasks t
                 INNER JOIN task_assignments ta ON ta.task_id=t.id AND ta.is_active=1
                 LEFT JOIN candidates cd ON cd.id=t.candidate_id
                 LEFT JOIN task_types tt ON tt.id=t.task_type_id
                 LEFT JOIN task_status_master tsm ON tsm.id=t.status_id
-                WHERE " . implode(' AND ', $taskWhere) . " ORDER BY slot_utc ASC";
+                WHERE " . implode(' AND ', $taskWhere) . " ORDER BY slot_start ASC";
             $stmt = $this->conn->prepare($taskSql);
             foreach ($params as $k => $v) { $stmt->bindValue($k, $v, is_int($v) ? PDO::PARAM_INT : PDO::PARAM_STR); }
             $stmt->execute();
@@ -580,8 +605,17 @@ class ManagerReportsController {
                 $slots[$slotKey] = ['slot_key' => $slotKey, 'est_label' => (clone $cursor)->setTimezone(new DateTimeZone('America/New_York'))->format('h:i A T') . ' - ' . (clone $next)->setTimezone(new DateTimeZone('America/New_York'))->format('h:i A T'), 'tasks_by_expert' => []];
                 $cursor = $next;
             }
+            $utc = new DateTimeZone('UTC');
+            $invalidSlots = 0;
             foreach ($tasks as $task) {
-                $dt = new DateTime((string)$task['slot_utc'], new DateTimeZone('UTC'));
+                $stamp = (string)$task['slot_start'];
+                try {
+                    $dt = TaskTiming::instant(substr($stamp,0,10),substr($stamp,11,8),$legacyZone?->getName() ?? 'UTC')
+                        ->setTimezone($utc);
+                } catch (InvalidArgumentException $e) {
+                    $invalidSlots++;
+                    continue;
+                }
                 $minute = ((int)$dt->format('i') >= 30) ? '30' : '00';
                 $key = $dt->format('Y-m-d H:') . $minute;
                 if (!isset($slots[$key])) continue;
@@ -596,10 +630,11 @@ class ManagerReportsController {
             $statusOptions = [
               ['key' => 'assigned', 'label' => 'Assigned'], ['key' => 'running', 'label' => 'Running'], ['key' => 'completed', 'label' => 'Completed'], ['key' => 'no_show', 'label' => 'No Show'], ['key' => 'rescheduled', 'label' => 'Rescheduled']
             ];
-            echo json_encode(['success' => true, 'data' => ['date' => $date, 'experts' => $experts, 'slots' => array_values($slots), 'filters' => ['experts' => $experts, 'task_types' => $filterTaskTypes, 'statuses' => $statusOptions]]]);
+            echo json_encode(['success' => true, 'data' => ['date' => $date, 'legacy_zone'=>$legacyZone?->getName(), 'invalid_slots'=>$invalidSlots, 'experts' => $experts, 'slots' => array_values($slots), 'filters' => ['experts' => $experts, 'task_types' => $filterTaskTypes, 'statuses' => $statusOptions]]]);
         } catch (Throwable $e) {
             http_response_code(500);
-            echo json_encode(['success' => false, 'message' => $e->getMessage()]);
+            error_log(__METHOD__.': '.$e->getMessage());
+            echo json_encode(['success'=>false,'message'=>'Unable to process this report. Please retry.']);
         }
     }
 }

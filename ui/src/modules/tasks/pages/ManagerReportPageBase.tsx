@@ -68,10 +68,9 @@ const ManagerReportPageBase = ({ title, subtitle, columns, endpoint, showTitleCa
         if (result.page > 0 && result.page !== requestedPage) setFilters((prev) => ({ ...prev, page: result.page }))
       }
       setLastUpdated(new Date())
-    } catch (e) {
-      const message = e instanceof Error ? e.message : 'Failed to load report'
-      setError(message)
-      showToast({ type: 'error', message })
+    } catch {
+      setRows([])
+      setError('Unable to load this report. Please retry.')
     } finally {
       setLoading(false)
     }
@@ -96,7 +95,10 @@ Skipped: ${result.skipped} tasks`,
   }
 
   useEffect(() => {
+    let active = true
+    const initial = window.setTimeout(() => {
     void Promise.all([getTaskFilterOptions(), getClients()]).then(([data, clients]) => {
+      if (!active) return
       const nextOptions = { candidates: data.candidates, assignees: data.assignees, taskTypes: data.task_types, clients: clients.map((c) => ({ id: c.id, name: c.company_name })) }
       setOptions(nextOptions)
 
@@ -112,7 +114,9 @@ Skipped: ${result.skipped} tasks`,
       }
 
       void load()
-    })
+    }).catch(() => { if (active) setError('Unable to load filter options. Retry to load the report.') })
+    }, 0)
+    return () => { active=false; window.clearTimeout(initial) }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [endpoint, location.pathname])
 
@@ -200,14 +204,14 @@ Skipped: ${result.skipped} tasks`,
 
       {endpoint === FEEDBACK_PENDING_ENDPOINT ? <PendingFeedbackOverview filters={summaryFilters} /> : null}
 
-      <div className="table-card"><div className="d-flex justify-content-end p-2"><button className="btn btn-success btn-sm" onClick={() => {
+      <div hidden={!!error} className="table-card"><div className="d-flex justify-content-end p-2"><button className="btn btn-success btn-sm" onClick={() => {
         const head = columns.filter((c) => c.key !== 'action').map((c) => c.label).join(',')
         const body = sortedRows.map((r) => columns.filter((c) => c.key !== 'action').map((c) => `\"${String(mapValue(r, c.key)).replaceAll('\"', '\"\"')}\"`).join(',')).join('\n')
         const blob = new Blob([`${head}\n${body}`], { type: 'text/csv;charset=utf-8;' }); const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = `${title.replace(/\s+/g, '_').toLowerCase()}.csv`; a.click()
       }}>Export Excel</button></div><div className="table-wrapper manager-reports-table__wrapper"><table className="table table-hover table-bordered align-middle manager-reports-table mb-0"><thead><tr>{columns.map((column) => <th key={column.key} className={column.key === 'action' ? 'manager-col-action' : column.key === 'taskId' ? 'manager-col-taskid' : ''}>{column.key === 'action' ? <span /> : <button type="button" className="manager-sort" onClick={() => onSort(column.key)}><span>{column.label}</span><BsArrowDownUp size={12} /></button>}</th>)}</tr></thead><tbody>{loading ? <tr>{columns.map((_, i) => <td key={i}><div className="placeholder-glow"><span className="placeholder col-10" /></div></td>)}</tr> : sortedRows.length === 0 ? <tr><td colSpan={columns.length} className="text-center">No data found.</td></tr> : sortedRows.map((row, idx) => <tr key={`${String(mapValue(row, 'taskId'))}-${idx}`}>{columns.map((column) => column.key === 'action' ? <td key={`${idx}-action`} className="text-center manager-col-action"><button className="btn btn-outline-primary btn-sm rounded-pill" onClick={() => void openDetails(Number(row.task_id ?? 0))}><BsEye size={15} className="text-primary" /></button></td> : <td key={`${idx}-${column.key}`} className={`manager-cell ${column.key === 'taskId' ? 'manager-col-taskid' : ''}`} title={column.key === 'schedule' ? undefined : String(mapValue(row, column.key))}><span className={column.key === 'schedule' ? '' : 'manager-cell-ellipsis'}>{renderCell(row, column.key)}</span></td>)}</tr>)}</tbody></table></div></div>
 
-      <div className="card py-2 px-3 d-flex flex-column flex-md-row justify-content-between align-items-md-center gap-2"><div className="d-flex align-items-center gap-2"><small className="text-muted">Rows:</small><select className="form-select form-select-sm" style={{ width: 90 }} value={String(filters.limit ?? 10)} onChange={(e) => { const limit = Number(e.target.value); setFilters((p) => ({ ...p, page: 1, limit })); void load({ page: 1, limit }) }}><option value="10">10</option><option value="50">50</option><option value="100">100</option><option value="200">200</option></select><small className="text-muted">Page {currentPage}{serverPagination ? ` of ${pagination.totalPages} (${pagination.totalRecords} records)` : ''}</small></div><nav><ul className="pagination mb-0"><li className={`page-item ${currentPage <= 1 ? 'disabled' : ''}`}><button className="page-link" onClick={() => { const page = Math.max(1, currentPage - 1); setFilters((p) => ({ ...p, page })); void load({ page }) }}>Previous</button></li>{pageNumbers.map((pageNo) => <li key={pageNo} className={`page-item ${pageNo === currentPage ? 'active' : ''}`}><button className="page-link" onClick={() => { setFilters((p) => ({ ...p, page: pageNo })); void load({ page: pageNo }) }}>{pageNo}</button></li>)}<li className={`page-item ${nextDisabled ? 'disabled' : ''}`}><button className="page-link" onClick={() => { const page = currentPage + 1; setFilters((p) => ({ ...p, page })); void load({ page }) }}>Next</button></li></ul></nav></div>
-      {error ? <div className="alert alert-danger">{error} <button className="btn btn-link btn-sm" onClick={() => void load()}>Retry</button></div> : null}
+      {!error && <div className="card py-2 px-3 d-flex flex-column flex-md-row justify-content-between align-items-md-center gap-2"><div className="d-flex align-items-center gap-2"><small className="text-muted">Rows:</small><select className="form-select form-select-sm" style={{ width: 90 }} value={String(filters.limit ?? 10)} onChange={(e) => { const limit = Number(e.target.value); setFilters((p) => ({ ...p, page: 1, limit })); void load({ page: 1, limit }) }}><option value="10">10</option><option value="50">50</option><option value="100">100</option><option value="200">200</option></select><small className="text-muted">Page {currentPage}{serverPagination ? ` of ${pagination.totalPages} (${pagination.totalRecords} records)` : ''}</small></div><nav><ul className="pagination mb-0"><li className={`page-item ${currentPage <= 1 ? 'disabled' : ''}`}><button className="page-link" onClick={() => { const page = Math.max(1, currentPage - 1); setFilters((p) => ({ ...p, page })); void load({ page }) }}>Previous</button></li>{pageNumbers.map((pageNo) => <li key={pageNo} className={`page-item ${pageNo === currentPage ? 'active' : ''}`}><button className="page-link" onClick={() => { setFilters((p) => ({ ...p, page: pageNo })); void load({ page: pageNo }) }}>{pageNo}</button></li>)}<li className={`page-item ${nextDisabled ? 'disabled' : ''}`}><button className="page-link" onClick={() => { const page = currentPage + 1; setFilters((p) => ({ ...p, page })); void load({ page }) }}>Next</button></li></ul></nav></div>}
+      {error ? <div role="alert" className="alert alert-danger">{error} <button className="btn btn-link btn-sm" onClick={() => void load()}>Retry</button></div> : null}
 
       <div className={`modal fade ${selectedTaskId ? 'show d-block' : ''}`} tabIndex={-1} role="dialog" aria-modal={selectedTaskId ? 'true' : 'false'}><div className="modal-dialog modal-xl modal-dialog-scrollable"><div className="modal-content"><div className="modal-header"><h5 className="modal-title">Task Details: {String(details.task_id ?? selectedTaskId ?? '')}</h5><button type="button" className="btn-close" onClick={() => setSelectedTaskId(null)} aria-label="Close" /></div><div className="modal-body">{detailsLoading ? <div className="placeholder-glow"><span className="placeholder col-12" /><span className="placeholder col-10" /><span className="placeholder col-8" /></div> : <div className="row g-3"><div className="col-12 col-lg-6"><div className="card h-100"><h6>Candidate Details</h6><p className="mb-1"><strong>Name:</strong> {String(details.candidate_name ?? details.candidate ?? '—')}</p><p className="mb-1"><strong>Email:</strong> {String(details.candidate_email ?? '—')}</p><p className="mb-1"><strong>Contact:</strong> {String(details.contact_number ?? '—')}</p><p className="mb-0"><strong>Company:</strong> {String(details.company_name ?? details.client_company ?? '—')}</p></div></div><div className="col-12 col-lg-6"><div className="card h-100"><h6>Task Details</h6><p className="mb-1"><strong>Task ID:</strong> {String(details.task_id ?? '—')}</p><p className="mb-1"><strong>Type:</strong> {taskTypeLabel(details.task_type) || '—'}</p><p className="mb-1"><strong>Status:</strong> {String(details.task_status ?? details.status ?? '—')}</p><p className="mb-1"><strong>Due Date:</strong> {String(details.due_date ?? '—')}</p><p className="mb-1"><strong>Start:</strong> {String(details.task_start_time ?? details.start_time ?? '—')}</p><p className="mb-1"><strong>End:</strong> {String(details.task_end_time ?? details.end_time ?? '—')}</p><p className="mb-0"><strong>Duration:</strong> {String(details.duration ?? '—')}</p></div></div><div className="col-12"><div className="card"><h6>Initial Comment</h6><p className="mb-0">{String(details.initial_comment ?? '—')}</p></div></div><div className="col-12"><FeedbackDetailsContent data={details} /></div></div>}</div></div></div></div>
       {selectedTaskId ? <div className="modal-backdrop fade show" /> : null}

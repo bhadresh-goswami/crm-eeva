@@ -12,7 +12,7 @@ type ManagerWorkspaceHeaderProps = {
   compact?: boolean
 }
 
-const formatToday = () => new Date().toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })
+const formatToday = () => new Date().toLocaleDateString(undefined, { timeZone: 'America/New_York', weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })
 
 const ManagerWorkspaceHeader = ({
   title,

@@ -28,3 +28,14 @@ Deploy the PHP services, controllers and router together with the rebuilt UI and
 - [ ] Measure query plans and index cost on staging, then load-test 10, 25 and 50 users. Target workload p95 under one second and dashboard p95 under two seconds.
 - [ ] Add daily summaries, correction-driven refresh jobs, reconciliation and permission-scoped caching. Always recheck transactional balances.
 - [ ] Queue large exports, add notification delivery monitoring and an admin health page. Consider physical archival only after measuring growth.
+
+## Manager report compatibility checks
+
+Deploy the Sprint 25 PHP controller and services to the API host used by the UI. Rebuilding the React bundle alone leaves the old SQL in place. Confirm the original schedule timezone before relying on legacy availability. Set the PHP environment variable CRM_LEGACY_SCHEDULE_ZONE to its IANA name. The fallback uses Asia/Kolkata, matching the migration default. A single zone cannot resolve mixed historical sources. Migrated databases use scheduled_start_utc.
+
+On a staging copy, run these checks both before and after migration.
+
+- Load Tech Vs Tasks for November 16 through December 16, 2026. Verify counts remain available and unverified durations show as unavailable.
+- Load Feedback For Client with a completed training task and submitted feedback. Verify the row is present even without a verified start.
+- With the default legacy zone, a December 17, 2026 00:30 schedule belongs in the December 16 2 PM Eastern slot. Its UTC equivalent is December 16 19:00. Check 48 slots that day, 46 on March 8 and 50 on November 1.
+- Simulate a failed request on each page. Expect a single inline error, no SQL text, and successful recovery with Retry or Refresh.
