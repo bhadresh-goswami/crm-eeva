@@ -50,7 +50,7 @@ function Calculation({ row, close, saved }: { row: Row; close: () => void; saved
   const [failed, setFailed] = useState(false)
   useEffect(() => {
     let active = true
-    apiRequest<{data: Row[]}>(`/reports/timing?task=${row.id}`).then(result => {
+    apiRequest<{data: Row[]}>(`/reports/tasks?view=timing&task=${row.id}`).then(result => {
       if (active) setEvents(result.data[0].history)
     }).catch(() => { if (active) setFailed(true) })
     return () => { active = false }
@@ -88,7 +88,18 @@ export default function TaskTimingReport({ summary=false }: {summary?: boolean})
   return <Activity summary={summary} admin={user?.role === 'admin'} />
 }
 
+type BasicTask = {
+  id: number | string
+  title?: string
+  assigned_to_name?: string
+  candidate_name?: string
+  company_name?: string
+  status?: string
+  duration?: number | string | null
+}
+
 function Activity({ summary, admin }: {summary:boolean; admin:boolean}) {
+  const [basic,setBasic]=useState<BasicTask[]|null>(null)
   const [rows,setRows]=useState<Row[]>([])
   const [filters,setFilters]=useState<Record<string,string>>({})
   const [selected,setSelected]=useState<Row|null>(null)
@@ -97,14 +108,54 @@ function Activity({ summary, admin }: {summary:boolean; admin:boolean}) {
   const [revision,refresh]=useState(0)
   useEffect(() => {
     let active=true
-    const load=()=>apiRequest<{data:Row[]}>('/reports/timing').then(result=>{
-      if (active) { setRows(result.data); setMessage('') }
+    let timer: ReturnType<typeof setTimeout>
+    const load=()=>apiRequest<{timing_version?:number; data:Row[]|BasicTask[]}>('/reports/tasks?view=timing', {cache:'no-store'}).then(result=>{
+      if (!active) return
+      if (!Array.isArray(result.data)) throw new Error('Invalid report')
+      setMessage('')
+      if (result.timing_version===1 || (result.data[0] && 'quality' in result.data[0])) {
+        setBasic(null)
+        setRows(result.data as Row[])
+      } else {
+        setBasic(result.data as BasicTask[])
+        return
+      }
+      timer=setTimeout(load,60000)
     }).catch(()=>{ if (active) setMessage('Could not refresh task timing. Check the API and migration.') })
     void load()
-    const interval=setInterval(load,60000)
-    return ()=>{ active=false; clearInterval(interval) }
+    return ()=>{ active=false; clearTimeout(timer) }
   },[revision])
   const change=(key:string,value:string)=>{setFilters(prev=>({...prev,[key]:value}));setPage(0)}
+  if (basic) {
+    const matches=basic.filter(row=>(!filters.status || row.status===filters.status) &&
+      [row.id,row.title,row.candidate_name,row.company_name,row.assigned_to_name].join(' ').toLowerCase().includes(filters.search?.toLowerCase() || ''))
+    const index=Math.min(page,Math.max(0,Math.ceil(matches.length/20)-1))
+    return <section className="timing-report">
+      <header><h2>{summary?'Tasks Summary':'Task Reports'}</h2>
+        <button className="btn btn-outline-primary" onClick={()=>refresh(revision+1)}>Refresh</button>
+      </header>
+      <p className="alert alert-warning">Read-only report. Stored minutes are unverified. Deploy the timing API and run the database migration to review timestamps and correct records.</p>
+      {message && <p role="alert">{message}</p>}
+      <div className="timing-filters">
+        <label>Search<input value={filters.search||''} onChange={e=>change('search',e.target.value)}/></label>
+        <label>Status<select value={filters.status||''} onChange={e=>change('status',e.target.value)}>
+          <option value="">All</option>
+          {[...new Set(basic.map(row=>row.status).filter(Boolean))].map(status=><option key={status}>{status}</option>)}
+        </select></label>
+      </div>
+      <div className="table-responsive"><table className="table table-hover">
+        <thead><tr><th>ID</th><th>Task</th><th>Candidate</th><th>Client</th><th>Assigned to</th><th>Status</th><th>Stored minutes</th></tr></thead>
+        <tbody>{matches.slice(index*20,index*20+20).map(row=><tr key={row.id}>
+          <td>{row.id}</td><td>{row.title||'—'}</td><td>{row.candidate_name||'—'}</td><td>{row.company_name||'—'}</td>
+          <td>{row.assigned_to_name||'—'}</td><td>{row.status}</td><td>{Number(row.duration)<0?'Invalid':row.duration??'—'}</td>
+        </tr>)}</tbody>
+      </table></div>
+      <footer>{matches.length} tasks
+        <button className="btn btn-light" disabled={!index} onClick={()=>setPage(index-1)}>Previous</button>
+        <button className="btn btn-light" disabled={(index+1)*20>=matches.length} onClick={()=>setPage(index+1)}>Next</button>
+      </footer>
+    </section>
+  }
   function matchesTiming(row: Row) {
     switch (filters.check) {
       case 'Review': return review(row)

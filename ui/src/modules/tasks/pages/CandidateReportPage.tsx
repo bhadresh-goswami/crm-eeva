@@ -4,7 +4,8 @@ import { BsArrowClockwise, BsBoxArrowUpRight, BsCalendar3, BsChevronDown, BsDown
 import PageContainer from '../../../shared/components/PageContainer'
 import AnimatedModal from '../../../shared/components/AnimatedModal'
 import TaskDetailsModal from '../../../shared/components/TaskDetailsModal'
-import { getExpertTasks, type ExpertTaskItem } from '../api/expertTasksApi'
+import { useAuth } from '../../../context/AuthContext'
+import { getCandidateReportTasks, getExpertTasks, type ExpertTaskItem } from '../api/expertTasksApi'
 import './CandidateReportPage.css'
 
 const PAGE_SIZES = [10, 50, 100, 200, 500]
@@ -73,6 +74,8 @@ const Pagination = ({ page, total, pageSize, noun, onPage, onPageSize }: { page:
 }
 
 const CandidateReportPage = () => {
+  const { user } = useAuth()
+  const personal = user?.role === 'expert' || user?.role === 'expertlead'
   const [rows, setRows] = useState<ExpertTaskItem[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState(false)
@@ -90,7 +93,7 @@ const CandidateReportPage = () => {
 
   const load = async () => {
     setLoading(true); setError(false)
-    try { setRows(await getExpertTasks()) } catch { setError(true) } finally { setLoading(false) }
+    try { setRows(await (personal ? getExpertTasks() : getCandidateReportTasks())) } catch { setError(true) } finally { setLoading(false) }
   }
   useEffect(() => { void load() }, [])
 
@@ -179,7 +182,7 @@ const CandidateReportPage = () => {
           <Pagination page={modalPage} total={modalTasks.length} pageSize={modalPageSize} noun="tasks" onPage={setModalPage} onPageSize={(size) => { setModalPageSize(size); setModalPage(1) }} />
         </div>
       </AnimatedModal>
-      <TaskDetailsModal isOpen={Boolean(detailTask)} role="expert" task={taskDetail} onClose={() => setDetailTask(null)} />
+      <TaskDetailsModal isOpen={Boolean(detailTask)} role={personal ? 'expert' : user?.role === 'admin' ? 'admin' : 'manager'} task={taskDetail} onClose={() => setDetailTask(null)} />
     </PageContainer>
   )
 }

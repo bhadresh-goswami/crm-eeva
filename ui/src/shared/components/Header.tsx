@@ -1,3 +1,4 @@
+import { TestButton } from './TaskReminders'
 import { useState } from 'react'
 import { Navigate, useLocation } from 'react-router-dom'
 import { changePassword } from '../../modules/auth/api/passwordApi'
@@ -90,6 +91,7 @@ const Header = ({ onMenuToggle }: HeaderProps) => {
         </div>
 
         <div className="header__actions" aria-label="Session controls">
+          <TestButton />
           <button className="button" onClick={() => setIsPasswordModalOpen(true)} disabled={isSubmitting}>Change Password</button>
           <button className="button button--danger" onClick={handleLogout} disabled={isSubmitting}>Logout</button>
         </div>

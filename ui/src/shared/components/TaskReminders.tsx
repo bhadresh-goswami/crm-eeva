@@ -15,7 +15,7 @@ function desktop(body: string, tag: string, open: () => void) {
   }
 }
 
-function TestButton() {
+export function TestButton() {
   const [message, setMessage] = useState('')
   async function test() {
     if (!window.isSecureContext || !('Notification' in window)) {
@@ -77,7 +77,6 @@ function Alerts({ tasks, team }: { tasks: Reminder[]; team: boolean }) {
     }
   }, [alerts, navigate, route])
   return <>
-    <TestButton />
     {alerts.map(({ id, key, body }) => <div key={key} className="alert alert-warning mt-2 d-flex gap-2 align-items-center flex-wrap" role="alert">
       <strong>{body}</strong>
       <button className="btn btn-primary btn-sm" onClick={() => { if (!team) request(id); navigate(route) }}>{team ? 'Review tasks' : 'Complete task'}</button>

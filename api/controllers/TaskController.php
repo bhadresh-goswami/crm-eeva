@@ -1150,7 +1150,11 @@ public function downloadFile() {
             $assignmentOrderColumn = in_array('created_at', $this->getTableColumns($conn, 'task_assignments'), true)
                 ? 'created_at'
                 : 'id';
-            $actualMinutes = TaskDuration::actualMinutesSql('ts');
+            $migrated = in_array('timing_version',$this->getTableColumns($conn,'tasks'),true);
+            $actualMinutes = $migrated ? TaskDuration::actualMinutesSql('ts') : 't.duration';
+            $endEpoch = $migrated ? 'UNIX_TIMESTAMP(t.scheduled_end_utc)' : 'NULL';
+            $rating = ($_GET['view'] ?? '') === 'candidates'
+                ? '(SELECT f.overall FROM task_feedback f WHERE f.task_id=t.id ORDER BY f.id DESC LIMIT 1)' : 'NULL';
             $query = "
                 SELECT
                     t.id,
@@ -1159,7 +1163,8 @@ public function downloadFile() {
                     t.task_start_time,
                     t.task_end_time,
                     {$actualMinutes} AS duration,
-                    t.due_date, UNIX_TIMESTAMP(t.scheduled_end_utc) AS end_epoch, t.start_time AS time_start, t.end_time AS time_end,
+                    {$rating} AS feedback_overall,
+                    t.due_date, {$endEpoch} AS end_epoch, t.start_time AS time_start, t.end_time AS time_end,
                     ta.assigned_at, ta.assigned_by AS assigned_by_id, assigner.name AS assigned_by, tt.name AS task_type,
                     t.total_amount,
                     LOWER(COALESCE(ts.name, 'pending')) AS status,

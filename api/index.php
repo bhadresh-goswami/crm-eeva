@@ -137,7 +137,8 @@ if ($uri === '/reports/timing/correction' && $method === 'POST') {
     }
     exit;
 }
-if ($uri === '/reports/timing' && $method === 'GET') {
+if ($method === 'GET' && ($uri === '/reports/timing' ||
+    ($uri === '/reports/tasks' && ($_GET['view'] ?? '') === 'timing'))) {
     authorize($user,['admin','manager','coordinator']);
     require_once __DIR__.'/controllers/TimingReportController.php';
     (new TimingReportController())->index();
@@ -462,6 +463,9 @@ elseif ($uri === "/tasks/bulk-price" && $method === "GET") {
     (new TaskController())->bulkPriceList();
 }
 elseif ($uri === "/reports/tasks" && $method === "GET") {
+    if (($_GET['view'] ?? '') === 'candidates') {
+        authorize($user, ['admin','manager','coordinator']);
+    }
     authorize($user,['admin','manager','coordinator','expert','expertlead','technical expert']);
     (new TaskController())->reportTasks($user);
 }

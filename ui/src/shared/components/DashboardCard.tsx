@@ -5,14 +5,14 @@ type DashboardCardProps = {
   onClick?: () => void
 }
 
-const DashboardCard = ({ title, value, trend = 0, onClick }: DashboardCardProps) => {
-  const trendClass = trend >= 0 ? 'trend up' : 'trend down'
-  const trendPrefix = trend >= 0 ? '+' : ''
+const DashboardCard = ({ title, value, trend, onClick }: DashboardCardProps) => {
+  const trendClass = (trend ?? 0) >= 0 ? 'trend up' : 'trend down'
+  const trendPrefix = (trend ?? 0) >= 0 ? '+' : ''
   const content = (
     <>
       <span className="metric-card__title">{title}</span>
       <h3 className="metric-card__value">{value}</h3>
-      <p className={trendClass}>{trend >= 0 ? '↑' : '↓'} {trendPrefix}{trend}%</p>
+      {trend !== undefined && <p className={trendClass}>{(trend ?? 0) >= 0 ? '↑' : '↓'} {trendPrefix}{trend}%</p>}
     </>
   )
 

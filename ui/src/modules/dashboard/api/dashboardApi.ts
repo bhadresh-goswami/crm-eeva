@@ -148,6 +148,10 @@ const getTasksByStatusRequest = async (status: ManagerTaskStatus) => {
 
 export const getManagerDashboardSummary = async () => {
   const response = await apiRequest<Record<string, unknown>>('/dashboard/summary')
+  if (response.completedTasks == null && response.completed_tasks == null) {
+    const result = await apiRequest<{data:{completed:number}}>('/tasks/summary')
+    response.completed_tasks = result.data.completed
+  }
   return normalizeSummary(response) as DashboardSummary
 }
 
@@ -184,10 +188,7 @@ export const assignManagerTask = async (taskId: string, expertId: string) => {
 
 export const getDashboardTasksByStatus = async (status: TaskStatus) => getTasksByStatusRequest(status)
 
-export const getDashboardSummary = async () => {
-  const response = await apiRequest<Record<string, unknown>>('/dashboard/summary')
-  return normalizeSummary(response) as DashboardSummary
-}
+export const getDashboardSummary = getManagerDashboardSummary
 
 export const getDashboardTasks = async (scope: 'all' | 'my' | 'team' = 'all') => {
   const path =

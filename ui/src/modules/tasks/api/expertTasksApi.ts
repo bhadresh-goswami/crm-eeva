@@ -65,6 +65,14 @@ const asTask = (item: Record<string, unknown>): ExpertTaskItem => ({
   feedback_overall: Number(item.feedback_overall ?? 0),
 })
 
+export const getCandidateReportTasks = async () => {
+  const response = await apiRequest<{data: Record<string,unknown>[]}>('/reports/tasks?view=candidates')
+  return response.data.map(row => asTask({
+    ...row, task_id: row.id, status_name: row.status, assigned_by_name: row.assigned_by,
+    start_time: row.time_start, end_time: row.time_end,
+  }))
+}
+
 export const getExpertTasks = async ({
   activeOnly = false,
   status,

@@ -35,6 +35,12 @@ class DashboardController {
             WHERE ts.name = 'Cancelled'
         ")->fetchColumn();
 
+        $data['completed_tasks'] = $conn->query("
+            SELECT COUNT(*) FROM tasks t
+            JOIN task_status_master ts ON t.status_id = ts.id
+            WHERE LOWER(ts.name) = 'completed'
+        ")->fetchColumn();
+
         $data['total_clients'] = $conn->query("SELECT COUNT(*) FROM clients")->fetchColumn();
 
         $data['experts_total'] = $conn->query("
