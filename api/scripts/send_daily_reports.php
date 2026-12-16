@@ -1,6 +1,6 @@
 <?php
 
-date_default_timezone_set('Asia/Kolkata');
+date_default_timezone_set('America/New_York');
 
 require_once dirname(__DIR__) . '/config/database.php';
 require_once dirname(__DIR__) . '/services/EmailService.php';
@@ -13,7 +13,7 @@ try {
     $stmt->execute();
     $userIds = array_map('intval', $stmt->fetchAll(PDO::FETCH_COLUMN));
 
-    $reportDate = (new DateTime('yesterday', new DateTimeZone('Asia/Kolkata')))->format('Y-m-d');
+    $reportDate = (new DateTime('yesterday', new DateTimeZone('America/New_York')))->format('Y-m-d');
     foreach ($userIds as $userId) {
         EmailService::sendDailyReportForUser($userId, $reportDate);
     }

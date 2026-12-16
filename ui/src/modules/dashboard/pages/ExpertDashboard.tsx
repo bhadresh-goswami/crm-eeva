@@ -1,3 +1,4 @@
+import { easternDate } from '../../../utils/timezone'
 import { useCallback, useEffect, useState } from 'react'
 import ExpertTaskTable from '../../tasks/components/ExpertTaskTable'
 import {
@@ -53,7 +54,7 @@ const ExpertDashboard = () => {
       setError(null)
 
       try {
-        const today = new Date()
+        const today = new Date(easternDate()+'T12:00Z')
         const toDate = today.toISOString().slice(0, 10)
 
         const params: {
@@ -65,7 +66,7 @@ const ExpertDashboard = () => {
           const days = Number(range)
           const start = new Date(today)
 
-          start.setDate(today.getDate() - days)
+          start.setUTCDate(today.getUTCDate() - days)
 
           params.fromDate = start.toISOString().slice(0, 10)
           params.toDate = toDate

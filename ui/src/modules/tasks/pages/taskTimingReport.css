@@ -1,0 +1,22 @@
+.timing-report{color:#193352;background:white;max-width:100%;min-width:0;padding:20px;border:1px solid #dae3ee;border-radius:14px;font-size:14px}
+.timing-report header,.timing-filters,.timing-stats,.timing-report footer,.timing-detail dl div{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.timing-report h2{font-size:24px;font-weight:700;margin:0}
+.timing-filters{justify-content:flex-start;align-items:end;margin:18px 0}
+.timing-filters label{text-transform:capitalize;font-size:12px;font-weight:600}
+.timing-filters input,.timing-filters select{display:block;border:1px solid #ccd7e4;border-radius:6px;padding:8px;max-width:180px;background:white;color:inherit;font-size:13px;margin-top:4px}
+.timing-stats{background:#edf5ff;padding:12px 15px;border-radius:8px;margin-bottom:14px}
+.timing-scroll{max-height:60vh;overflow:auto;border:1px solid #e2e8f0;border-radius:8px}
+.timing-scroll table{font-variant-numeric:tabular-nums;font-size:13px;width:100%;border-collapse:separate;border-spacing:0}
+.timing-scroll td,.timing-scroll th{white-space:nowrap;padding:12px;border-bottom:1px solid #e2e8f0;background:white}
+.timing-scroll th{position:sticky;top:0;background:#f2f6fa;z-index:2}
+.timing-scroll :is(td,th):first-child{position:sticky;left:0;z-index:1;width:175px;max-width:175px;white-space:normal;box-shadow:2px 0 4px #16324f0a}
+.timing-scroll th:first-child{z-index:3}
+.timing-scroll small{display:block;font-size:12px;color:#50657b;margin-top:4px}
+.timing-report button:not(.btn,.btn-close){border:0;background:transparent;color:#165bc7;font-weight:600;padding:0}
+.timing-report button:disabled{opacity:.5}
+.timing-report footer{justify-content:flex-end;margin-top:14px}
+.timing-detail{width:min(540px,95vw);max-height:88vh;border:0;border-radius:14px;padding:24px;color:#193352}
+.timing-detail::backdrop{background:#13263e80}
+.timing-detail dl div{border-bottom:1px solid #e2e8f0;padding:7px 0}
+.timing-detail dd{margin:0;font-variant-numeric:tabular-nums}
+@media(max-width:650px){.timing-scroll td:first-child,.timing-scroll th:first-child{left:auto}.timing-report{padding:10px}}

@@ -2,7 +2,6 @@ import { taskTypeLabel } from '../../utils/taskTypeLabels'
 import type { ReactNode } from 'react'
 import AnimatedModal from './AnimatedModal'
 import TaskCommentsPanel from './TaskCommentsPanel'
-import { formatDualTimezone } from '../../utils/timezone'
 
 type TaskDetailRole = 'manager' | 'admin' | 'expert'
 
@@ -31,20 +30,6 @@ type TaskDetailsModalProps = {
   commentsRefreshKey?: number
 }
 
-const toUtcFromIst = (dateValue: string, timeValue: string) => {
-  const [y, m, d] = dateValue.split('-').map(Number)
-  const [hh, mm, ss = 0] = timeValue.split(':').map(Number)
-  if (!y || !m || !d || Number.isNaN(hh) || Number.isNaN(mm)) return null
-  const utcMs = Date.UTC(y, m - 1, d, hh, mm, ss) - 330 * 60 * 1000
-  return new Date(utcMs)
-}
-
-const formatDate = (dateValue: string, timeZone: 'Asia/Kolkata' | 'America/New_York' = 'Asia/Kolkata') => {
-  const start = toUtcFromIst(dateValue, '00:00:00')
-  if (!start) return '—'
-  return new Intl.DateTimeFormat('en-GB', { day: '2-digit', month: 'short', year: 'numeric', timeZone }).format(start)
-}
-
 const badgeStyle = (status: string) => {
   const normalized = status.toLowerCase()
   if (normalized.includes('progress')) return { background: '#dcfce7', color: '#166534' }
@@ -64,10 +49,7 @@ const TaskDetailsModal = ({ isOpen, role, task, onClose, headerActions, comments
   const descriptionLooksLikeHtml = /<\/?[a-z][\s\S]*>/i.test(description)
   const descriptionContainsTable = /<table[\s\S]*?>/i.test(description)
 
-  const dateIst = task.dueDate ? formatDate(task.dueDate, 'Asia/Kolkata') : '—'
-  const startDate = task.dueDate && task.startTime ? toUtcFromIst(task.dueDate, task.startTime) : null
-  const endDate = task.dueDate && task.endTime ? toUtcFromIst(task.dueDate, task.endTime) : null
-  const timeDual = startDate && endDate ? `${formatDualTimezone(startDate)} - ${formatDualTimezone(endDate)}` : '—'
+  const schedule = [task.startTime, task.endTime].filter(Boolean).join(' – ')
 
   return (
     <AnimatedModal isOpen={isOpen} onClose={onClose} title="Task Details" cardClassName="task-details-modal-card task-details-modal-card--fullscreen" size="xl">
@@ -116,8 +98,8 @@ const TaskDetailsModal = ({ isOpen, role, task, onClose, headerActions, comments
               <div className="task-details-modal__meta"><span className="task-details-modal__label">Support Type</span><span className="task-details-modal__value">{taskTypeLabel(task.supportType) || '—'}</span></div>
               <div className="task-details-modal__meta"><span className="task-details-modal__label">Assigned To</span><span className="task-details-modal__value">{task.assignedTo || '—'}</span></div>
               <div className="task-details-modal__meta"><span className="task-details-modal__label">Assigned By</span><span className="task-details-modal__value">{task.assignedBy || '—'}</span></div>
-              <div className="task-details-modal__meta"><span className="task-details-modal__label">Date (IST)</span><span className="task-details-modal__value">{dateIst}</span></div>
-              <div className="task-details-modal__meta"><span className="task-details-modal__label">Time (IST / ET)</span><span className="task-details-modal__value">{dateIst} | {timeDual}</span></div>
+              <div className="task-details-modal__meta"><span className="task-details-modal__label">Date (ET)</span><span className="task-details-modal__value">{task.dueDate || 'Not scheduled'}</span></div>
+              <div className="task-details-modal__meta"><span className="task-details-modal__label">Time (ET)</span><span className="task-details-modal__value">{schedule || 'Not scheduled'}</span></div>
             </div>
           </section>
 

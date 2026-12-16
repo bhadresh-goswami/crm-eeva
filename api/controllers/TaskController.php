@@ -1,4 +1,5 @@
 <?php
+require_once dirname(__DIR__) . '/services/TaskTiming.php';
 require_once dirname(__DIR__) . '/services/TaskDuration.php';
 
 require_once dirname(__DIR__) . "/config/database.php";
@@ -113,7 +114,7 @@ class TaskController {
                 $assignedByJoin = " LEFT JOIN users assigned_by_user ON assigned_by_user.id = ta.assigned_by_id";
             }
 
-            $activeWhere = $hasIsActive ? 'AND ta2.is_active = 1' : '';
+            $activeWhere = $hasIsActive ? "AND (ta2.is_active = 1 OR t.task_end_time IS NOT NULL)" : '';
             $taskStartExpr = $hasTaskStartTime ? 't.task_start_time' : 'NULL';
             $taskEndExpr = $hasTaskEndTime ? 't.task_end_time' : 'NULL';
             $fileUrlExpr = "''";
@@ -146,12 +147,12 @@ class TaskController {
                     COALESCE(cl.company_name, cl.name, '') AS company_name,
                     COALESCE(t.title, '') AS title,
                     COALESCE(t.description, '') AS description,
-                    t.due_date,
+                    t.due_date, UNIX_TIMESTAMP(t.scheduled_end_utc) AS end_epoch,
                     t.start_time,
                     t.end_time,
-                    {$taskStartExpr} AS task_start_time,
+                    IF(t.clock_verified,{$taskStartExpr},NULL) AS task_start_time,
                     {$taskEndExpr} AS task_end_time,
-                    COALESCE(t.duration, 0) AS duration,
+                    TIMESTAMPDIFF(MINUTE,t.scheduled_start_utc,t.scheduled_end_utc) AS duration,
                     COALESCE(tt.name, '') AS support_type,
                     COALESCE(tt.name, '') AS task_type,
                     COALESCE(t.status_id, 0) AS status_id,
@@ -334,9 +335,9 @@ class TaskController {
                     COALESCE(cand.name, '') AS candidate_name,
                     COALESCE(tt.name, '') AS task_type,
                     COALESCE(ts.name, '') AS status_name,
-                    COALESCE(t.duration, 0) AS duration,
-                    " . ($hasTaskStartTime ? "t.task_start_time" : "t.start_time") . " AS actual_from_time,
-                    " . ($hasTaskEndTime ? "t.task_end_time" : "t.end_time") . " AS actual_to_time,
+                    IF(t.clock_verified,TIMESTAMPDIFF(MINUTE,t.task_start_time,t.task_end_time),NULL) AS duration,
+                    " . ($hasTaskStartTime ? "IF(t.clock_verified,t.task_start_time,NULL)" : "NULL") . " AS actual_from_time,
+                    " . ($hasTaskEndTime ? "IF(t.clock_verified,t.task_end_time,NULL)" : "NULL") . " AS actual_to_time,
                     tf.id AS feedback_id
                 FROM tasks t
                 LEFT JOIN candidates cand ON cand.id = t.candidate_id
@@ -357,7 +358,7 @@ class TaskController {
             $stmt->execute($params);
             $rows = $stmt->fetchAll(PDO::FETCH_ASSOC);
 
-            $sourceTz = new DateTimeZone('Asia/Kolkata');
+            $sourceTz = new DateTimeZone('UTC');
             $estTz = new DateTimeZone('America/New_York');
 
             $items = array_map(function ($row) use ($sourceTz, $estTz) {
@@ -391,8 +392,8 @@ class TaskController {
                 $fromEst = $convert($row['actual_from_time'] ?? null);
                 $toEst = $convert($row['actual_to_time'] ?? null);
 
-                $fromText = $fromEst ? $fromEst->format('h:i A T') : null;
-                $toText = $toEst ? $toEst->format('h:i A T') : null;
+                $fromText = $fromEst ? $fromEst->format('Y-m-d h:i:s A T') : null;
+                $toText = $toEst ? $toEst->format('Y-m-d h:i:s A T') : null;
 
                 return [
                     'id' => (int)$row['id'],
@@ -400,7 +401,7 @@ class TaskController {
                     'candidate_name' => (string)($row['candidate_name'] ?? ''),
                     'task_type' => (string)($row['task_type'] ?? ''),
                     'status_name' => (string)($row['status_name'] ?? ''),
-                    'duration' => (int)($row['duration'] ?? 0),
+                    'duration' => $row['duration'] === null ? null : (int)$row['duration'],
                     'actual_from_time_est' => $fromText,
                     'actual_to_time_est' => $toText,
                     'est_time_range' => ($fromText && $toText) ? "{$fromText} - {$toText}" : '--',
@@ -688,9 +689,8 @@ public function downloadFile() {
             $start_time = $_POST['start_time'];
             $duration = (int)$_POST['duration'];
 
-            $dt = new DateTime($_POST['due_date'] . ' ' . $start_time);
-            $dt->modify("+$duration minutes");
-            $end_time = $dt->format("H:i:s");
+            [, $start_time, $end_time, $scheduledStart, $scheduledEnd] =
+                TaskTiming::schedule($_POST['due_date'], $start_time, $duration);
 
             // ✅ DEFAULT STATUS
             $status_id = $conn->query("SELECT id FROM task_status_master WHERE name='Pending'")->fetchColumn();
@@ -704,9 +704,9 @@ public function downloadFile() {
                     client_id, candidate_id, poc_id,
                     task_type_id, status_id,
                     title, description,
-                    due_date, start_time, end_time, duration,
+                    due_date, start_time, end_time, duration, scheduled_start_utc, scheduled_end_utc, timing_version,
                     total_amount, payment_status_id, payment_mode
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?, ?)
             ");
 
             $normalizedRole = strtolower(trim((string)$user_role));
@@ -724,7 +724,7 @@ public function downloadFile() {
                 $_POST['due_date'],
                 $start_time,
                 $end_time,
-                $duration,
+                null, $scheduledStart, $scheduledEnd,
                 $amount,
                 $payment_status_id,
                 $_POST['payment_mode'] ?? null
@@ -783,7 +783,7 @@ public function downloadFile() {
                 t.due_date,
                 t.start_time,
                 t.end_time,
-                t.duration,
+                TIMESTAMPDIFF(MINUTE,t.scheduled_start_utc,t.scheduled_end_utc) AS duration,
                 COALESCE(c.company_name, c.name) AS client_name,
                 cand.name AS candidate_name,
                 ts.name AS status,
@@ -966,8 +966,7 @@ public function downloadFile() {
                     SELECT ta2.id
                     FROM task_assignments ta2
                     WHERE ta2.task_id = t.id
-                      AND ta2.is_active = 1
-                    ORDER BY ta2.{$assignmentOrderColumn} DESC
+                      ORDER BY ta2.is_active DESC, ta2.{$assignmentOrderColumn} DESC
                     LIMIT 1
                 )
                 LEFT JOIN users u ON u.id = ta.user_id
@@ -1059,7 +1058,7 @@ public function downloadFile() {
             ");
             $updateStmt = $conn->prepare("UPDATE tasks SET total_amount = ? WHERE id = ?");
             $statusIdStmt = $conn->prepare("SELECT id FROM task_status_master WHERE LOWER(name) = LOWER(?) LIMIT 1");
-            $updateTaskMetaStmt = $conn->prepare("UPDATE tasks SET status_id = COALESCE(?, status_id), due_date = COALESCE(?, due_date), start_time = COALESCE(?, start_time), end_time = COALESCE(?, end_time) WHERE id = ?");
+            $updateTaskMetaStmt = $conn->prepare("UPDATE tasks SET status_id=COALESCE(?,status_id) WHERE id=?");
             $assigneeStmt = $conn->prepare("SELECT id FROM users WHERE LOWER(name) = LOWER(?) LIMIT 1");
 
             $updated = 0;
@@ -1104,7 +1103,18 @@ public function downloadFile() {
                         }
                     }
 
-                    $updateTaskMetaStmt->execute([$statusId, $date, $startTime, $endTime, $taskId]);
+                    if ($date || $startTime || $endTime) {
+                        $load=$conn->prepare('SELECT due_date,start_time,end_time FROM tasks WHERE id=? FOR UPDATE');
+                        $load->execute([$taskId]);
+                        $old=$load->fetch(PDO::FETCH_ASSOC);
+                        $day=$date ?: $old['due_date'];
+                        $begin=TaskTiming::instant($day,$startTime ?: $old['start_time']);
+                        $finish=TaskTiming::instant($day,$endTime ?: $old['end_time']);
+                        if ($finish < $begin) $finish=$finish->modify('+1 day');
+                        $conn->prepare('UPDATE tasks SET due_date=?,start_time=?,end_time=?,scheduled_start_utc=?,scheduled_end_utc=? WHERE id=?')
+                            ->execute([$day,$begin->format('H:i:s'),$finish->format('H:i:s'),gmdate('Y-m-d H:i:s',$begin->getTimestamp()),gmdate('Y-m-d H:i:s',$finish->getTimestamp()),$taskId]);
+                    }
+                    $updateTaskMetaStmt->execute([$statusId, $taskId]);
 
                     $isCancellingTask = strtolower(trim((string)($updatedFields['status'] ?? ''))) === 'cancelled';
                     if ($isCancellingTask) {
@@ -1149,7 +1159,7 @@ public function downloadFile() {
                     t.task_start_time,
                     t.task_end_time,
                     {$actualMinutes} AS duration,
-                    t.due_date, t.start_time AS time_start, t.end_time AS time_end,
+                    t.due_date, UNIX_TIMESTAMP(t.scheduled_end_utc) AS end_epoch, t.start_time AS time_start, t.end_time AS time_end,
                     ta.assigned_at, ta.assigned_by AS assigned_by_id, assigner.name AS assigned_by, tt.name AS task_type,
                     t.total_amount,
                     LOWER(COALESCE(ts.name, 'pending')) AS status,
@@ -1164,8 +1174,7 @@ public function downloadFile() {
                     SELECT ta2.id
                     FROM task_assignments ta2
                     WHERE ta2.task_id = t.id
-                      AND ta2.is_active = 1
-                    ORDER BY ta2.{$assignmentOrderColumn} DESC
+                      ORDER BY ta2.is_active DESC, ta2.{$assignmentOrderColumn} DESC
                     LIMIT 1
                 )
                 LEFT JOIN users u ON u.id = ta.user_id
@@ -1237,8 +1246,7 @@ public function downloadFile() {
                     SELECT ta2.id
                     FROM task_assignments ta2
                     WHERE ta2.task_id = t.id
-                      AND ta2.is_active = 1
-                    ORDER BY ta2.{$assignmentOrderColumn} DESC
+                      ORDER BY ta2.is_active DESC, ta2.{$assignmentOrderColumn} DESC
                     LIMIT 1
                 )
                 LEFT JOIN users u ON u.id = ta.user_id
@@ -1300,7 +1308,7 @@ public function downloadFile() {
                 FROM tasks t
                 LEFT JOIN task_status_master ts ON t.status_id = ts.id
                 WHERE LOWER(COALESCE(ts.name, 'pending')) IN ('pending', 'assigned', 'active')
-                  AND TIMESTAMP(t.due_date, t.start_time) BETWEEN NOW() AND DATE_ADD(NOW(), INTERVAL ? MINUTE)
+                  AND t.scheduled_start_utc BETWEEN UTC_TIMESTAMP() AND DATE_ADD(UTC_TIMESTAMP(), INTERVAL ? MINUTE)
                 ORDER BY t.due_date ASC, t.start_time ASC
                 LIMIT 20
             ";
@@ -1411,9 +1419,8 @@ public function downloadFile() {
                 throw new Exception("duration required");
             }
 
-            $dt = new DateTime($due_date . ' ' . $start_time);
-            $dt->modify("+$duration minutes");
-            $end_time = $dt->format("H:i:s");
+            [, $start_time, $end_time, $scheduledStart, $scheduledEnd] =
+                TaskTiming::schedule($due_date, $start_time, $duration);
 
             $conn->beginTransaction();
 
@@ -1429,7 +1436,7 @@ public function downloadFile() {
                     due_date=?,
                     start_time=?,
                     end_time=?,
-                    duration=?,
+                    scheduled_start_utc=?, scheduled_end_utc=?,
                     total_amount=?,
                     payment_mode=?
                 WHERE id=?
@@ -1445,7 +1452,7 @@ public function downloadFile() {
                 $due_date,
                 $start_time,
                 $end_time,
-                $duration,
+                $scheduledStart, $scheduledEnd,
                 $payload['total_amount'] ?? 0,
                 $payload['payment_mode'] ?? null,
                 $payload['task_id']
@@ -1760,7 +1767,7 @@ public function downloadFile() {
                 return;
             }
 
-            $conn->prepare("UPDATE tasks SET status_id = ?, task_start_time = COALESCE(CONVERT_TZ(UTC_TIMESTAMP(), 'UTC', 'Asia/Kolkata'), NOW()) WHERE id = ?")
+            $conn->prepare("UPDATE tasks SET status_id = ?, clock_verified=1, task_start_time = UTC_TIMESTAMP() WHERE id = ?")
                 ->execute([(int)$inProgressStatusId, (int)$data->task_id]);
 
 
@@ -1851,8 +1858,8 @@ public function downloadFile() {
             $conn->prepare("
                 UPDATE tasks
                 SET status_id = ?,
-                    task_end_time = COALESCE(CONVERT_TZ(UTC_TIMESTAMP(), 'UTC', 'Asia/Kolkata'), NOW()),
-                    duration = TIMESTAMPDIFF(MINUTE, task_start_time, COALESCE(CONVERT_TZ(UTC_TIMESTAMP(), 'UTC', 'Asia/Kolkata'), NOW()))
+                    task_end_time = UTC_TIMESTAMP(), completed_by=@crm_actor, completion_source='Manual',
+                    duration = IF(clock_verified,TIMESTAMPDIFF(MINUTE, task_start_time, UTC_TIMESTAMP()),NULL)
                 WHERE id = ?
             ")->execute([(int)$statusId, (int)$data->task_id]);
 

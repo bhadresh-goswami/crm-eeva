@@ -1,13 +1,13 @@
-import { parseISTDateTime } from './timezone.ts'
+import { parseEastern } from './timezone.ts'
 
 const clock = /^(?:[01]\d|2[0-3]):[0-5]\d(?::[0-5]\d)?$/
 
 export function scheduledEnd(date: string, start: string, end: string) {
   if (!clock.test(end)) return null
-  const finish = parseISTDateTime(date, end)
-  if (!finish || new Date(finish.getTime() + 330 * 60000).toISOString().slice(0, 10) !== date) return null
-  const begin = clock.test(start) && parseISTDateTime(date, start)
-  return finish.getTime() + (begin && finish < begin ? 86400000 : 0)
+  const day = new Date(date+'T00:00:00Z')
+  if (!Number.isFinite(day.getTime()) || day.toISOString().slice(0,10)!==date) return null
+  if (clock.test(start) && end.slice(0,5)<start.slice(0,5)) day.setUTCDate(day.getUTCDate()+1)
+  return parseEastern(day.toISOString().slice(0,10), end)?.getTime() ?? null
 }
 
 export function reminderStage(role: string, minutesLate: number) {

@@ -1,3 +1,4 @@
+import { easternDate } from '../../../utils/timezone'
 import { useEffect, useMemo, useState, type CSSProperties } from 'react'
 import { BsDownload } from 'react-icons/bs'
 import { apiFetch } from '../../../api/client'
@@ -55,41 +56,14 @@ const rowStyleByStatus = (status: string): CSSProperties => {
   return { background: '#ffffff', color: '#111827' }
 }
 
-const toUtcFromIst = (dateValue: string, timeValue: string) => {
-  const [y, m, d] = dateValue.split('-').map(Number)
-  const [hh, mm, ss = 0] = timeValue.split(':').map(Number)
-  if (!y || !m || !d || Number.isNaN(hh) || Number.isNaN(mm)) return null
-  const utcMs = Date.UTC(y, m - 1, d, hh, mm, ss) - 330 * 60 * 1000
-  return new Date(utcMs)
-}
-
-const formatDate = (dateValue: string) => {
-  const start = toUtcFromIst(dateValue, '00:00:00')
-  if (!start) return '—'
-  return new Intl.DateTimeFormat('en-GB', { day: '2-digit', month: 'short', year: 'numeric', timeZone: 'Asia/Kolkata' }).format(start)
-}
-
-const formatTimeZone = (dateValue: string, startTime: string, endTime: string, timeZone: 'Asia/Kolkata' | 'America/New_York') => {
-  const start = toUtcFromIst(dateValue, startTime)
-  const end = toUtcFromIst(dateValue, endTime)
-  if (!start || !end) return '—'
-  const formatter = new Intl.DateTimeFormat('en-US', { hour: '2-digit', minute: '2-digit', hour12: true, timeZone })
-  return `${formatter.format(start)} – ${formatter.format(end)}`
-}
-
-const formatDateAndTimeZone = (dateValue: string, startTime: string, endTime: string, timeZone: 'Asia/Kolkata' | 'America/New_York') => {
-  const dateText = formatDate(dateValue)
-  const timeText = formatTimeZone(dateValue, startTime, endTime, timeZone)
-  if (dateText === '—' || timeText === '—') return '—'
-  return `${dateText} | ${timeText}`
-}
+const formatDate = (value:string) => value || '—'
 
 const getResumeUrl = (task: ExpertTaskItem & { displayStatus: string }) => {
   const value = String(task.resume_url || task.candidate_resume || '').trim()
   return value || ''
 }
 
-const toIstDate = (dateValue: string) => {
+const toCalendarDate = (dateValue: string) => {
   const [y, m, d] = dateValue.split('-').map(Number)
   if (!y || !m || !d) return null
   return new Date(Date.UTC(y, m - 1, d))
@@ -146,9 +120,8 @@ const ExpertTaskTable = ({ tasks, loading, error, emptyText, currentUserId, onTa
       const matchesStatus = statusFilter === 'all' || task.displayStatus === statusFilter
       const isMine = task.is_own_task === 1 || (currentUserId > 0 && task.assigned_to_id === currentUserId)
       const matchesAssignment = assignmentFilter === 'all' || (assignmentFilter === 'my' ? isMine : !isMine)
-      const taskDate = toIstDate(task.due_date)
-      const nowUtc = new Date()
-      const today = new Date(Date.UTC(nowUtc.getUTCFullYear(), nowUtc.getUTCMonth(), nowUtc.getUTCDate()))
+      const taskDate = toCalendarDate(task.due_date)
+      const today = new Date(easternDate()+'T00:00:00Z')
       const matchesDateRange = (() => {
         if (dateRangeFilter === 'all') return true
         if (!taskDate) return false
@@ -340,7 +313,7 @@ const ExpertTaskTable = ({ tasks, loading, error, emptyText, currentUserId, onTa
                   <span style={badgeStyle(task.displayStatus)}>{task.displayStatus}</span>
                 </div>
                 <p style={{ margin: '0.45rem 0', fontSize: 13 }}>{task.candidate_name || '—'}</p>
-                <p style={{ margin: '0.3rem 0', fontSize: 13 }}>{formatDateAndTimeZone(task.due_date, task.start_time, task.end_time, 'Asia/Kolkata')}</p>
+                <p style={{ margin: '0.3rem 0', fontSize: 13 }}>{task.due_date} · {task.start_time} – {task.end_time} ET</p>
                 <div style={{ display: 'flex', gap: 8, marginTop: 8 }}>
                   <button className="button" title="View" onClick={() => setViewTaskId(task.task_id)} style={{ minWidth: 36 }}>👁</button>
                   {getResumeUrl(task) ? (
@@ -371,8 +344,7 @@ const ExpertTaskTable = ({ tasks, loading, error, emptyText, currentUserId, onTa
               <tr>
                 {dashboardMode ? <th style={{ textAlign: 'left', padding: '0.65rem 0.75rem', fontSize: 13 }}>Actions</th> : null}
                 <th style={{ textAlign: 'left', padding: '0.65rem 0.75rem', fontSize: 13 }}>Status</th>
-                <th style={{ textAlign: 'left', padding: '0.65rem 0.75rem', fontSize: 13 }}>Date (IST)</th>
-                <th style={{ textAlign: 'center', padding: '0.65rem 0.75rem', fontSize: 13 }}>Time (IST)</th>
+                <th style={{ textAlign: 'left', padding: '0.65rem 0.75rem', fontSize: 13 }}>Date (ET)</th>
                 <th style={{ textAlign: 'center', padding: '0.65rem 0.75rem', fontSize: 13 }}>Time (ET)</th>
                 <th style={{ textAlign: 'left', padding: '0.65rem 0.75rem', fontSize: 13 }}>Candidate Name</th>
                 <th style={{ textAlign: 'left', padding: '0.65rem 0.75rem', fontSize: 13 }}>Title</th>
@@ -382,9 +354,9 @@ const ExpertTaskTable = ({ tasks, loading, error, emptyText, currentUserId, onTa
               </tr>
             </thead>
             <tbody>
-              {loading ? <tr><td colSpan={9} style={{ padding: '1rem' }}>Loading tasks...</td></tr> : null}
-              {!loading && error ? <tr><td colSpan={9} style={{ padding: '1rem', color: '#b91c1c' }}>{error}</td></tr> : null}
-              {!loading && !error && paged.length === 0 ? <tr><td colSpan={9} style={{ padding: '2rem 1rem', textAlign: 'center', color: '#6b7280' }}>{emptyText || 'No tasks available'}</td></tr> : null}
+              {loading ? <tr><td colSpan={8} style={{ padding: '1rem' }}>Loading tasks...</td></tr> : null}
+              {!loading && error ? <tr><td colSpan={8} style={{ padding: '1rem', color: '#b91c1c' }}>{error}</td></tr> : null}
+              {!loading && !error && paged.length === 0 ? <tr><td colSpan={8} style={{ padding: '2rem 1rem', textAlign: 'center', color: '#6b7280' }}>{emptyText || 'No tasks available'}</td></tr> : null}
               {!loading && !error ? paged.map((task) => {
                 const rowStyle = rowStyleByStatus(task.displayStatus)
                 const startDisabled = !canStartTask(task)
@@ -394,8 +366,7 @@ const ExpertTaskTable = ({ tasks, loading, error, emptyText, currentUserId, onTa
                     {dashboardMode ? <td style={{ padding: '0.55rem 0.75rem' }}>{renderActions(task, startDisabled, disableStartTooltip)}</td> : null}
                     <td style={{ padding: '0.55rem 0.75rem', ...cellClampStyle }}><span style={badgeStyle(task.displayStatus)}>{task.displayStatus}</span></td>
                     <td style={{ padding: '0.55rem 0.75rem', ...cellClampStyle }}>{formatDate(task.due_date)}</td>
-                    <td style={{ padding: '0.55rem 0.75rem', textAlign: 'center', ...cellClampStyle }}>{formatTimeZone(task.due_date, task.start_time, task.end_time, 'Asia/Kolkata')}</td>
-                    <td style={{ padding: '0.55rem 0.75rem', textAlign: 'center', ...cellClampStyle }}>{formatTimeZone(task.due_date, task.start_time, task.end_time, 'America/New_York')}</td>
+                    <td style={{ padding: '0.55rem 0.75rem', textAlign: 'center', ...cellClampStyle }}>{[task.start_time,task.end_time].filter(Boolean).join(' – ')}</td>
                     <td style={{ padding: '0.55rem 0.75rem', ...cellClampStyle }} title={task.candidate_name || '—'}>{task.candidate_name || '—'}</td>
                     <td style={{ padding: '0.55rem 0.75rem', ...cellClampStyle }} title={task.title || '—'}>{task.title || '—'}</td>
                     <td style={{ padding: '0.55rem 0.75rem', ...cellClampStyle }} title={task.is_own_task === 1 ? 'Me' : (task.assigned_to_name || '—')}>{task.is_own_task === 1 ? 'Me' : (task.assigned_to_name || '—')}</td>

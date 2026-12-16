@@ -43,7 +43,7 @@ function TestButton() {
 type Reminder = { id: number; end: number; start: string; name?: string }
 
 function fromReport(task: TaskRecord): Reminder[] {
-  const end = scheduledEnd(task.due_date, task.time_start, task.time_end)
+  const end = Number(task.end_epoch)*1000 || scheduledEnd(task.due_date, task.time_start, task.time_end)
   if (!end || task.task_end_time) return []
   return [{ id: task.id, end, start: task.task_start_time ?? '', name: task.assigned_to_name }]
 }
@@ -87,7 +87,7 @@ function Alerts({ tasks, team }: { tasks: Reminder[]; team: boolean }) {
 }
 
 export function ExpertReminders({ task }: { task: ExpertTaskItem | null }) {
-  const end = task && scheduledEnd(task.due_date, task.start_time, task.end_time)
+  const end = Number(task?.end_epoch)*1000 || task && scheduledEnd(task.due_date, task.start_time, task.end_time)
   const tasks = task && end && !task.task_end_time ? [{ id: task.task_id, end, start: task.task_start_time }] : []
   return <Alerts tasks={tasks} team={false} />
 }

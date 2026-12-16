@@ -27,6 +27,7 @@ export type TaskRecord = {
   has_attachment: boolean
   resume_url: string
   can_assign: boolean
+  end_epoch?: number
   assigned_at?: string
   assigned_by_id?: string
   assigned_by_name?: string
@@ -225,6 +226,7 @@ const normalizeTask = (raw: UnknownMap): TaskRecord => ({
   task_type: String(raw.task_type ?? raw.task_type_name ?? '').trim(),
   title: String(raw.title ?? raw.task_title ?? '').trim(),
   description: String(raw.description ?? raw.task_description ?? raw.desc ?? '').trim(),
+  end_epoch: Number(raw.end_epoch || 0),
   due_date: String(raw.due_date ?? raw.date ?? raw.created_at ?? '').trim(),
   time_start: String(raw.time_start ?? raw.task_start_time ?? raw.start_time ?? raw.startTime ?? raw.from_time ?? raw.time_from ?? '').trim(),
   time_end: String(raw.time_end ?? raw.task_end_time ?? raw.end_time ?? raw.endTime ?? raw.to_time ?? raw.time_to ?? '').trim(),
@@ -866,7 +868,7 @@ export type ExpertAvailabilityMatrixFilters = { date?: string; expert_id?: strin
 export type ExpertAvailabilityMatrixResponse = {
   date: string
   experts: Array<{ id: number; name: string }>
-  slots: Array<{ slot_key: string; ist_label: string; est_label: string; tasks_by_expert: Record<string, { candidate_name: string; task_type: string; status_key: string }> }>
+  slots: Array<{ slot_key: string; est_label: string; tasks_by_expert: Record<string, { candidate_name: string; task_type: string; status_key: string }> }>
   filters: { experts: Array<{ id: number; name: string }>; task_types: Array<{ id: number; name: string }>; statuses: Array<{ key: string; label: string }> }
 }
 

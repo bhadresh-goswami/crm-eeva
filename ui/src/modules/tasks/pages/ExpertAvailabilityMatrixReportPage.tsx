@@ -1,3 +1,4 @@
+import { easternDate } from '../../../utils/timezone'
 import { taskTypeLabel } from '../../../utils/taskTypeLabels'
 import { useEffect, useMemo, useState } from 'react'
 import { BsArrowClockwise, BsDownload, BsThreeDots } from 'react-icons/bs'
@@ -15,7 +16,7 @@ const statusCellClasses: Record<string, string> = {
 }
 
 const defaultFilters = (): ExpertAvailabilityMatrixFilters => ({
-  date: new Date().toISOString().slice(0, 10),
+  date: easternDate(),
   expert_id: '',
   task_type_id: '',
   status: '',
@@ -26,7 +27,7 @@ const ExpertAvailabilityMatrixReportPage = () => {
   const [data, setData] = useState<ExpertAvailabilityMatrixResponse | null>(null)
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
-  const [selectedTask, setSelectedTask] = useState<{ candidate_name: string; task_type: string; status_key: string; ist: string; est: string; expert: string } | null>(null)
+  const [selectedTask, setSelectedTask] = useState<{ candidate_name: string; task_type: string; status_key: string; est: string; expert: string } | null>(null)
 
   const load = async () => {
     setLoading(true); setError(null)
@@ -51,7 +52,7 @@ const ExpertAvailabilityMatrixReportPage = () => {
     const a = document.createElement('a'); a.href = url; a.download = `expert-availability-${filters.date || 'today'}.xls`; a.click(); URL.revokeObjectURL(url)
   }
 
-  return <PageContainer title="Today's Task Report" description="Expert Availability Matrix (IST/ET slots)">
+  return <PageContainer title="Today's Task Report" description="Expert Availability Matrix (Eastern time)">
     <div className="card shadow-sm mb-3"><div className="card-body"><div className="row g-2 align-items-end">
       <div className='col-md-3'><label className='form-label small fw-semibold'>Date</label><input type='date' className='form-control form-control-sm' value={filters.date} onChange={(e)=>setFilters((p)=>({...p,date:e.target.value}))}/></div>
       <div className='col-md-3'><label className='form-label small fw-semibold'>Expert</label><select className='form-select form-select-sm' value={filters.expert_id} onChange={(e)=>setFilters((p)=>({...p,expert_id:e.target.value}))}><option value=''>All experts</option>{data?.filters.experts.map((x)=><option key={x.id} value={String(x.id)}>{x.name}</option>)}</select></div>
@@ -61,10 +62,10 @@ const ExpertAvailabilityMatrixReportPage = () => {
     </div></div></div>
     {error ? <div className='alert alert-danger py-2'>{error}</div> : null}
     <div className='expert-matrix-wrap table-responsive border rounded' style={{ maxHeight: '70vh' }}><table id='expert-availability-matrix-table' className='table table-bordered table-sm mb-0 align-middle expert-matrix-table'>
-      <thead className='expert-matrix-head'><tr><th className='expert-matrix-time-col text-center sticky-col-ist'>IST</th><th className='expert-matrix-time-col text-center sticky-col-est'>ET</th>{data?.experts.map((e)=><th key={e.id} className='expert-column-header'>{e.name}</th>)}</tr></thead>
-      <tbody>{loading && !data ? <tr><td colSpan={3} className='text-center py-4'>Loading...</td></tr> : slotRows.map((slot)=><tr key={slot.slot_key}><td className='expert-matrix-time sticky-col-ist'>{slot.ist_label.replace(' IST', '')}</td><td className='expert-matrix-time sticky-col-est'>{slot.est_label.replace(/ E[DS]T$/, '')}</td>{data?.experts.map((expert)=>{const task = slot.tasks_by_expert[String(expert.id)] as Slot['tasks_by_expert'][string] | undefined; if(!task) return <td key={`${slot.slot_key}-${expert.id}`} className='expert-matrix-cell' />; return <td key={`${slot.slot_key}-${expert.id}`} className={`expert-matrix-cell ${statusCellClasses[task.status_key] ?? ''}`}><button type='button' className='slot-view-btn' onClick={() => setSelectedTask({ ...task, ist: slot.ist_label, est: slot.est_label, expert: expert.name })} aria-label='View task slot details'><BsThreeDots /></button></td>})}</tr>)}</tbody>
+      <thead className='expert-matrix-head'><tr><th className='expert-matrix-time-col text-center sticky-col-ist'>ET</th>{data?.experts.map((e)=><th key={e.id} className='expert-column-header'>{e.name}</th>)}</tr></thead>
+      <tbody>{loading && !data ? <tr><td colSpan={3} className='text-center py-4'>Loading...</td></tr> : slotRows.map((slot)=><tr key={slot.slot_key}><td className='expert-matrix-time sticky-col-ist'>{slot.est_label}</td>{data?.experts.map((expert)=>{const task = slot.tasks_by_expert[String(expert.id)] as Slot['tasks_by_expert'][string] | undefined; if(!task) return <td key={`${slot.slot_key}-${expert.id}`} className='expert-matrix-cell' />; return <td key={`${slot.slot_key}-${expert.id}`} className={`expert-matrix-cell ${statusCellClasses[task.status_key] ?? ''}`}><button type='button' className='slot-view-btn' onClick={() => setSelectedTask({ ...task, est: slot.est_label, expert: expert.name })} aria-label='View task slot details'><BsThreeDots /></button></td>})}</tr>)}</tbody>
     </table></div>
-    {selectedTask ? <><div className='modal-backdrop fade show' onClick={() => setSelectedTask(null)} /><div className='modal fade show d-block' tabIndex={-1} role='dialog' aria-modal='true'><div className='modal-dialog modal-dialog-centered'><div className='modal-content'><div className='modal-header py-2'><h6 className='modal-title mb-0'>Task Slot Details</h6><button className='btn-close' onClick={() => setSelectedTask(null)} /></div><div className='modal-body small'><p className='mb-1'><strong>Expert:</strong> {selectedTask.expert}</p><p className='mb-1'><strong>Candidate:</strong> {selectedTask.candidate_name}</p><p className='mb-1'><strong>Task Type:</strong> {taskTypeLabel(selectedTask.task_type)}</p><p className='mb-1'><strong>Status:</strong> {selectedTask.status_key.replace('_', ' ')}</p><p className='mb-1'><strong>IST Slot:</strong> {selectedTask.ist}</p><p className='mb-0'><strong>ET Slot:</strong> {selectedTask.est}</p></div></div></div></div></> : null}
+    {selectedTask ? <><div className='modal-backdrop fade show' onClick={() => setSelectedTask(null)} /><div className='modal fade show d-block' tabIndex={-1} role='dialog' aria-modal='true'><div className='modal-dialog modal-dialog-centered'><div className='modal-content'><div className='modal-header py-2'><h6 className='modal-title mb-0'>Task Slot Details</h6><button className='btn-close' onClick={() => setSelectedTask(null)} /></div><div className='modal-body small'><p className='mb-1'><strong>Expert:</strong> {selectedTask.expert}</p><p className='mb-1'><strong>Candidate:</strong> {selectedTask.candidate_name}</p><p className='mb-1'><strong>Task Type:</strong> {taskTypeLabel(selectedTask.task_type)}</p><p className='mb-1'><strong>Status:</strong> {selectedTask.status_key.replace('_', ' ')}</p><p className='mb-0'><strong>ET Slot:</strong> {selectedTask.est}</p></div></div></div></div></> : null}
   </PageContainer>
 }
 

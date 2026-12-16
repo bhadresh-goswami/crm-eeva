@@ -3,7 +3,7 @@
 ini_set('display_errors', 0);
 ini_set('log_errors', 1);
 error_reporting(E_ALL);
-date_default_timezone_set('Asia/Kolkata');
+date_default_timezone_set('America/New_York');
 
 // ---------------- HEADERS ----------------
 header("Access-Control-Allow-Origin: *");
@@ -120,6 +120,13 @@ elseif ($uri === "/break-out" && $method === "POST") {
 // ===================================================
 
 $user = authenticate();
+$GLOBALS['crm_actor'] = (int)(is_array($user) ? ($user['id'] ?? 0) : ($user->id ?? 0));
+if ($uri === '/reports/timing' && $method === 'GET') {
+    authorize($user,['admin','manager','coordinator']);
+    require_once __DIR__.'/controllers/TimingReportController.php';
+    (new TimingReportController())->index();
+    exit;
+}
 
 
 // ===================================================

@@ -1,3 +1,4 @@
+import { easternDate } from '../../../utils/timezone'
 import { taskTypeLabel } from '../../../utils/taskTypeLabels'
 import { useEffect, useMemo, useState } from 'react'
 import { NavLink } from 'react-router-dom'
@@ -54,11 +55,8 @@ const formatToAmPm = (value?: string) => {
 
 const isOverdueTask = (task: DashboardTask) => {
   if (!task.dueDate) return false
-  const due = new Date(task.dueDate.slice(0, 10))
-  const today = new Date()
-  due.setHours(0, 0, 0, 0)
-  today.setHours(0, 0, 0, 0)
-  return due < today && !['completed', 'cancelled'].includes(task.status)
+  const due = task.dueDate.slice(0, 10)
+  return due < easternDate() && !['completed', 'cancelled'].includes(task.status)
 }
 
 const ManagerDashboard = () => {
@@ -211,7 +209,7 @@ const ManagerDashboard = () => {
 
   const kpi = useMemo(() => {
     const overdue = liveTasks.filter(isOverdueTask).length
-    const today = new Date().toISOString().slice(0, 10)
+    const today = easternDate()
     const completedToday = liveTasks.filter((task) => task.status === 'completed' && task.dueDate?.slice(0, 10) === today).length
     const productiveBase = summaryData.pendingTasks + summaryData.assignedTasks + summaryData.completedTasks
     const productivity = productiveBase > 0 ? Math.round((summaryData.completedTasks / productiveBase) * 100) : 0
@@ -249,7 +247,7 @@ const ManagerDashboard = () => {
   const experts = useMemo(() => [...new Set(tasksData.map((task) => task.assignedToName).filter((value): value is string => Boolean(value)))].sort(), [tasksData])
   const filteredTasks = useMemo(() => {
     const query = search.trim().toLowerCase()
-    const today = new Date().toISOString().slice(0, 10)
+    const today = easternDate()
     return tasksData.filter((task) => {
       const matchesSearch = !query || [task.id, task.candidate, task.client, task.assignedToName].some((value) => String(value ?? '').toLowerCase().includes(query))
       const date = task.dueDate?.slice(0, 10) ?? ''
@@ -263,7 +261,7 @@ const ManagerDashboard = () => {
   useEffect(() => { setPage(1) }, [activeTab, companyFilter, dueFilter, expertFilter, search, pageSize])
 
   const statusMetrics = useMemo(() => {
-    const today = new Date().toISOString().slice(0, 10)
+    const today = easternDate()
     const weekEnd = new Date(); weekEnd.setDate(weekEnd.getDate() + 7)
     const dueToday = tasksData.filter((task) => task.dueDate?.slice(0, 10) === today).length
     const overdue = tasksData.filter(isOverdueTask).length

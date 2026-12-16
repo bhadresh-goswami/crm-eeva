@@ -2,9 +2,9 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { scheduledEnd, reminderStage, plannedMinutes, extraMinutes } from '../src/utils/taskTiming.ts'
 
-test('scheduled end uses IST and includes overnight tasks', () => {
-  assert.equal(scheduledEnd('2026-12-15', '10:00', '11:00:00'), Date.parse('2026-12-15T05:30Z'))
-  assert.equal(scheduledEnd('2026-12-15', '23:30', '00:30'), Date.parse('2026-12-15T19:00Z'))
+test('scheduled end uses Eastern time and includes overnight tasks', () => {
+  assert.equal(scheduledEnd('2026-12-15', '10:00', '11:00:00'), Date.parse('2026-12-15T16:00Z'))
+  assert.equal(scheduledEnd('2026-12-15', '23:30', '00:30'), Date.parse('2026-12-16T05:30Z'))
   assert.equal(scheduledEnd('2026-02-30', '09:00', '10:00'), null)
   assert.equal(scheduledEnd('2026-12-15', '09:00', ''), null)
 })
@@ -23,4 +23,11 @@ test('reminders escalate at the correct threshold for each role', () => {
   assert.equal(reminderStage('manager', 29), null)
   assert.equal(reminderStage('manager', 30), 30)
   assert.equal(reminderStage('admin', 60), null)
+})
+
+test('Eastern reminders handle summer offset and daylight saving changes', () => {
+  assert.equal(scheduledEnd('2026-06-10', '10:00', '11:00'), Date.parse('2026-06-10T15:00Z'))
+  assert.equal(scheduledEnd('2026-03-07', '23:00', '03:30'), Date.parse('2026-03-08T07:30Z'))
+  assert.equal(scheduledEnd('2026-03-08', '01:30', '02:30'), null)
+  assert.equal(scheduledEnd('2026-11-01', '00:30', '01:30'), null)
 })

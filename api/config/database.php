@@ -17,6 +17,8 @@ class Database {
                 $this->password
             );
             $this->conn->setAttribute(PDO::ATTR_ERRMODE, PDO::ERRMODE_EXCEPTION);
+            $offset = (new DateTimeImmutable('now',new DateTimeZone('America/New_York')))->format('P');
+            $this->conn->exec("SET time_zone = '+00:00', @crm_et_offset = '$offset', @crm_actor = " . ((int)($GLOBALS['crm_actor'] ?? 0) ?: 'NULL'));
         } catch(PDOException $e) {
             echo "Connection Error: " . $e->getMessage();
         }

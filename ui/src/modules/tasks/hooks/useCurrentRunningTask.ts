@@ -5,12 +5,12 @@ import { getExpertTasks, RUNNING_TASK_CHANGED_EVENT, type ExpertTaskItem } from 
 const POLL_INTERVAL_MS = 20_000
 
 export const getScheduledMinutes = (task: ExpertTaskItem | null) =>
-  task ? plannedMinutes(task.start_time, task.end_time) ?? 0 : 0
+  task?.duration || (task ? plannedMinutes(task.start_time, task.end_time) ?? 0 : 0)
 
 export const getTaskStartTime = (task: ExpertTaskItem | null) => {
   if (!task?.task_start_time) return 0
   const value = task.task_start_time.trim()
-  const parsed = new Date(`${value.replace(' ', 'T')}${/[zZ]|[+-]\d\d:\d\d$/.test(value) ? '' : '+05:30'}`)
+  const parsed = new Date(`${value.replace(' ', 'T')}${/[zZ]|[+-]\d\d:\d\d$/.test(value) ? '' : 'Z'}`)
   return Number.isNaN(parsed.getTime()) ? 0 : parsed.getTime()
 }
 

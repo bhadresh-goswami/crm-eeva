@@ -6,7 +6,6 @@ import { BsArrowClockwise, BsArrowDownUp, BsEye } from 'react-icons/bs'
 import { getTaskFilterOptions, getManagerReportList, getManagerReportTaskDetails, recalculateTaskDuration, type ManagerReportFilters } from '../api/tasksApi'
 import { useAlert } from '../../../shared/alerts/useAlert'
 import { getClients } from '../../clients/api/clientsApi'
-import { formatEastern, formatIST, parseISTDateTime } from '../../../utils/timezone'
 import { useAuth } from '../../../context/AuthContext'
 import ManagerWorkspaceHeader from '../../../shared/components/ManagerWorkspaceHeader'
 import PendingFeedbackOverview, { FEEDBACK_PENDING_ENDPOINT } from '../components/PendingFeedbackOverview'
@@ -26,46 +25,9 @@ type SortConfig = { key: string; direction: 'asc' | 'desc' }
 
 type Option = { id: number; name: string }
 type PaginationState = { totalRecords: number; totalPages: number; page: number; limit: number }
-const normalizeReportValue = (value: unknown) => value === undefined || value === null ? '' : String(value).trim()
-
-const getReportScheduleDate = (row: Record<string, unknown>) => {
-  const dueDate = normalizeReportValue(row.due_date ?? row.task_date)
-  if (dueDate) return dueDate.slice(0, 10)
-  const scheduledStart = normalizeReportValue(row.scheduled_start_time)
-  const scheduledEnd = normalizeReportValue(row.scheduled_end_time)
-  return (scheduledStart || scheduledEnd).slice(0, 10)
-}
-
-const getReportScheduleText = (row: Record<string, unknown>) => {
-  const startTime = normalizeReportValue(row.scheduled_start_time)
-  const endTime = normalizeReportValue(row.scheduled_end_time)
-  if (!startTime && !endTime) return '--'
-
-  const scheduleDate = getReportScheduleDate(row)
-  const startDate = startTime ? parseISTDateTime(scheduleDate, startTime) : null
-  const endDate = endTime ? parseISTDateTime(scheduleDate, endTime) : null
-  if (!startDate && !endDate) return '--'
-
-  const istStart = startDate ? formatIST(startDate) : '--'
-  const istEnd = endDate ? formatIST(endDate) : '--'
-  const estStart = startDate ? formatEastern(startDate) : '--'
-  const estEnd = endDate ? formatEastern(endDate) : '--'
-
-  return `IST: ${istStart} - ${istEnd}\nET: ${estStart} - ${estEnd}`
-}
-
-const renderReportSchedule = (row: Record<string, unknown>) => {
-  const scheduleText = getReportScheduleText(row)
-  if (scheduleText === '--') return scheduleText
-  const [istLine, estLine] = scheduleText.split('\n')
-
-  return (
-    <div className="manager-schedule-cell">
-      <div><strong>IST:</strong> {istLine.replace('IST: ', '')}</div>
-      <div><strong>ET:</strong> {estLine.replace('ET: ', '')}</div>
-    </div>
-  )
-}
+const getReportScheduleText = (row: Record<string,unknown>) =>
+  [row.scheduled_start_time,row.scheduled_end_time].filter(Boolean).join(' → ') || 'Not scheduled'
+const renderReportSchedule = getReportScheduleText
 
 const ManagerReportPageBase = ({ title, subtitle, columns, endpoint, showTitleCard = false }: ReportPageProps) => {
   const { showToast } = useAlert()

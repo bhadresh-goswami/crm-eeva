@@ -1,3 +1,4 @@
+import { easternDate } from '../../../utils/timezone'
 import { useEffect, useMemo, useState } from 'react'
 import AnimatedModal from '../../../shared/components/AnimatedModal'
 import AssignTaskModal from '../../../shared/components/AssignTaskModal'
@@ -373,7 +374,7 @@ const RoleDashboard = ({ roleLabel, mode }: RoleDashboardProps) => {
 
   const coordinatorSummary = useMemo(() => {
     if (mode !== 'coordinator') return null
-    const today = new Date().toISOString().slice(0, 10)
+    const today = easternDate()
     const todayTasks = tasks.filter((task) => task.dueDate?.slice(0, 10) === today)
     const pending = todayTasks.filter((task) => task.status.includes('pending')).length
     const inProgress = todayTasks.filter((task) => task.status.includes('assign')).length

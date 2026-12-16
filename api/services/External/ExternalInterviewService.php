@@ -1,4 +1,5 @@
 <?php
+require_once dirname(__DIR__).'/TaskTiming.php';
 require_once dirname(__DIR__, 2) . '/models/FeedbackModel.php';
 
 class ExternalInterviewService {
@@ -57,6 +58,18 @@ class ExternalInterviewService {
         if (!$status) return ['status' => 422, 'error' => 'Pending status not found.', 'errors' => ['Pending Status Exists validation failed.']];
 
         $startTime = $this->normalizeTime($data['interview_time']);
+        $zone=trim((string)($data['timezone'] ?? ''));
+        $zone=match(strtoupper($zone)) {
+            '','EST','EDT','ET'=>'America/New_York', 'IST'=>'Asia/Kolkata', default=>$zone
+        };
+        try {
+            $instant=TaskTiming::instant($data['interview_date'],$startTime,$zone);
+        } catch (Exception $e) {
+            return ['status'=>422,'error'=>'Invalid or ambiguous interview time or timezone'];
+        }
+        $local=$instant->setTimezone(new DateTimeZone(TaskTiming::ZONE));
+        $data['interview_date']=$local->format('Y-m-d');
+        $startTime=$local->format('H:i:s');
         $title = $this->clean($data['interview_title']);
         $duplicate = $this->fetchOne(
             'SELECT id FROM tasks WHERE candidate_id = ? AND task_type_id = ? AND due_date = ? AND start_time = ? AND title = ? LIMIT 1',
@@ -112,6 +125,8 @@ class ExternalInterviewService {
         ]);
 
         $taskId = (int)$this->conn->lastInsertId();
+        $this->conn->prepare('UPDATE tasks SET scheduled_start_utc=?, timing_version=1 WHERE id=?')
+            ->execute([gmdate('Y-m-d H:i:s',$instant->getTimestamp()),$taskId]);
         $comment = $this->conn->prepare('INSERT INTO task_comments (task_id, user_id, comment) VALUES (?, NULL, ?)');
         $comment->execute([$taskId, 'Interview created through External API.']);
         $this->conn->commit();

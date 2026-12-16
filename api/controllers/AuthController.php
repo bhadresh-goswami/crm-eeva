@@ -82,7 +82,7 @@ class AuthController {
             // delivery must never change the successful login response.
             if (strtolower((string)$user['role']) === 'technical expert') {
                 try {
-                    $yesterday = (new DateTime('yesterday', new DateTimeZone('Asia/Kolkata')))->format('Y-m-d');
+                    $yesterday = (new DateTime('yesterday', new DateTimeZone('America/New_York')))->format('Y-m-d');
                     EmailService::sendDailyReportForUser((int)$user['id'], $yesterday);
                 } catch (Throwable $reportError) {
                     LoggerService::logError('Post-login daily report attempt failed', [

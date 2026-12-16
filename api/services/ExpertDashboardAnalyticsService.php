@@ -54,8 +54,8 @@ class ExpertDashboardAnalyticsService {
             LEFT JOIN task_types tt ON tt.id = t.task_type_id
             LEFT JOIN task_feedback tf ON tf.task_id = t.id
             WHERE ta.user_id = :user_id
-              AND ta.is_active = 1
-              AND DATE(t.created_at) >= DATE_SUB(CURRENT_DATE(), INTERVAL 30 DAY)
+              AND ta.id=(SELECT a.id FROM task_assignments a WHERE a.task_id=t.id ORDER BY a.is_active DESC,a.id DESC LIMIT 1)
+              AND t.due_date >= DATE_SUB(CURRENT_DATE(), INTERVAL 30 DAY)
         ";
 
         $cardsStmt = $this->conn->prepare($cardsQuery);
@@ -78,8 +78,8 @@ class ExpertDashboardAnalyticsService {
             INNER JOIN task_status_master tsm
                 ON tsm.id = t.status_id
             WHERE ta.user_id = :user_id
-              AND ta.is_active = 1
-              AND DATE(t.created_at) BETWEEN :start_date AND :end_date
+              AND ta.id=(SELECT a.id FROM task_assignments a WHERE a.task_id=t.id ORDER BY a.is_active DESC,a.id DESC LIMIT 1)
+              AND t.due_date BETWEEN :start_date AND :end_date
             GROUP BY LOWER(tsm.name)
         ";
 
@@ -137,7 +137,7 @@ class ExpertDashboardAnalyticsService {
                 OR t.duration = 0
                 OR t.duration = ''
             )
-            AND t.task_start_time IS NOT NULL
+            AND t.clock_verified=1 AND t.task_start_time IS NOT NULL
             AND t.task_end_time IS NOT NULL
             AND t.task_end_time > t.task_start_time";
 
@@ -161,8 +161,7 @@ class ExpertDashboardAnalyticsService {
                     SELECT ta2.id
                     FROM task_assignments ta2
                     WHERE ta2.task_id = t.id
-                      AND ta2.is_active = 1
-                    ORDER BY ta2.id DESC
+                      ORDER BY ta2.is_active DESC,ta2.id DESC
                     LIMIT 1
                 )
             INNER JOIN task_status_master ts
@@ -179,8 +178,7 @@ class ExpertDashboardAnalyticsService {
                     SELECT ta2.id
                     FROM task_assignments ta2
                     WHERE ta2.task_id = t.id
-                      AND ta2.is_active = 1
-                    ORDER BY ta2.id DESC
+                      ORDER BY ta2.is_active DESC,ta2.id DESC
                     LIMIT 1
                 )
             INNER JOIN task_status_master ts
@@ -212,11 +210,22 @@ class ExpertDashboardAnalyticsService {
         foreach (array_keys($renames) as $id) {
             $taskTypeColumns[] = "SUM(CASE WHEN t.task_type_id = {$id} THEN 1 ELSE 0 END) AS type_{$id}";
         }
+        // SQL timezone tables may be unavailable on shared hosts. Bind the UTC
+        // boundaries of each Eastern day, including 23 and 25 hour days.
+        $today = new DateTimeImmutable('today', new DateTimeZone('America/New_York'));
+        $days=[];
+        for ($n=30;$n>=0;$n--) {
+            $day=$today->modify("-$n days");
+            $until=gmdate('Y-m-d H:i:s',$day->modify('+1 day')->getTimestamp());
+            $days[]="WHEN t.task_start_time < '$until' THEN '".$day->format('Y-m-d')."'";
+        }
+        $calendar='CASE '.implode(' ',$days).' END';
+        $since=gmdate('Y-m-d H:i:s',$today->modify('-30 days')->getTimestamp());
         $taskTypeSelect = implode(", ", $taskTypeColumns);
         $query = "
             SELECT
-                DATE(t.task_start_time) AS work_date,
-                SUM(COALESCE(t.duration, 0)) AS total_minutes,
+                {$calendar} AS work_date,
+                SUM(TIMESTAMPDIFF(MINUTE,t.task_start_time,t.task_end_time)) AS total_minutes,
                 COUNT(t.id) AS total_tasks,
                 {$taskTypeSelect},
                 SUM(CASE WHEN ({$classificationName}) LIKE '%interview%' THEN 1 ELSE 0 END) AS interview_support,
@@ -239,8 +248,7 @@ class ExpertDashboardAnalyticsService {
                     SELECT ta2.id
                     FROM task_assignments ta2
                     WHERE ta2.task_id = t.id
-                      AND ta2.is_active = 1
-                    ORDER BY ta2.id DESC
+                      ORDER BY ta2.is_active DESC,ta2.id DESC
                     LIMIT 1
                 )
             INNER JOIN task_status_master ts
@@ -250,11 +258,11 @@ class ExpertDashboardAnalyticsService {
             WHERE
                 ta.user_id = :logged_in_expert_id
                 AND LOWER(ts.name) = 'completed'
-                AND t.task_start_time IS NOT NULL
+                AND t.clock_verified=1 AND t.task_start_time IS NOT NULL
                 AND t.task_end_time IS NOT NULL
-                AND DATE(t.task_start_time) >= DATE_SUB(CURDATE(), INTERVAL 30 DAY)
+                AND t.task_start_time >= '$since' AND t.task_start_time < '$until'
             GROUP BY
-                DATE(t.task_start_time)
+                work_date
             ORDER BY
                 work_date DESC
         ";

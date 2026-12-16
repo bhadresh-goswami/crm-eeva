@@ -1,3 +1,4 @@
+import { easternDate } from '../../../utils/timezone'
 import { taskTypeLabel } from '../../../utils/taskTypeLabels'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { BsArrowClockwise, BsCheck, BsChevronBarLeft, BsChevronBarRight, BsChevronDown, BsChevronLeft, BsChevronRight, BsClock, BsEye, BsExclamation, BsFunnel, BsInfoCircle, BsPerson, BsSearch, BsX } from 'react-icons/bs'
@@ -24,7 +25,7 @@ const groupInfo: Record<GroupKey, { title: string; subtitle: string; empty: stri
 
 const localDate = (date: Date) => `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`
 const dateBounds = (preset: string, from: string, to: string) => {
-  const today = new Date(); today.setHours(0, 0, 0, 0)
+  const today = new Date(easternDate()+'T12:00:00'); today.setHours(0, 0, 0, 0)
   if (preset === 'today') return { from: localDate(today), to: localDate(today) }
   if (preset === 'week') { const start = new Date(today); start.setDate(start.getDate() - ((start.getDay() + 6) % 7)); return { from: localDate(start), to: localDate(today) } }
   if (preset === 'month') return { from: localDate(new Date(today.getFullYear(), today.getMonth(), 1)), to: localDate(today) }

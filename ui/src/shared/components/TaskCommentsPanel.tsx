@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { getTaskComments, type TaskCommentItem } from '../../modules/tasks/api/taskCommentsApi'
-import { formatDualTimezone } from '../../utils/timezone'
+import { formatEastern } from '../../utils/timezone'
 
 type TaskCommentsPanelProps = {
   taskId: number | null
@@ -9,9 +9,9 @@ type TaskCommentsPanelProps = {
 
 const formatDateTime = (value: string) => {
   if (!value) return '—'
-  const date = new Date(value.replace(' ', 'T'))
+  const date = new Date(value.replace(' ', 'T') + (/[Zz]|[+-]\d\d:\d\d$/.test(value) ? '' : 'Z'))
   if (Number.isNaN(date.getTime())) return value
-  return formatDualTimezone(date)
+  return formatEastern(date)
 }
 
 const TaskCommentsPanel = ({ taskId, refreshKey = 0 }: TaskCommentsPanelProps) => {

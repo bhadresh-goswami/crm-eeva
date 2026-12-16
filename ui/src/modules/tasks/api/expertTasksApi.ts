@@ -3,6 +3,7 @@ const FILE_BASE_URL = 'https://support.bsquareg-developers.com/supporting-docume
 export const RUNNING_TASK_CHANGED_EVENT = 'expert-running-task-changed'
 
 export type ExpertTaskItem = {
+  end_epoch?: number
   task_id: number
   candidate_name: string
   company_name: string
@@ -37,6 +38,7 @@ const asTask = (item: Record<string, unknown>): ExpertTaskItem => ({
   company_name: String(item.company_name ?? '').trim(),
   title: String(item.title ?? '').trim(),
   description: String(item.description ?? '').trim(),
+  end_epoch: Number(item.end_epoch || 0),
   due_date: String(item.due_date ?? '').trim(),
   start_time: String(item.start_time ?? '').trim(),
   end_time: String(item.end_time ?? '').trim(),
