@@ -1,3 +1,4 @@
+import { compareClock } from './legacyClock'
 import { useEffect, useState } from 'react'
 import { apiRequest } from '../../../api/client'
 import { useAuth } from '../../../context/AuthContext'
@@ -91,6 +92,10 @@ export default function TaskTimingReport({ summary=false }: {summary?: boolean})
 type BasicTask = {
   id: number | string
   title?: string
+  assigned_by?: string
+  due_date?: string
+  task_start_time?: string | null
+  task_end_time?: string | null
   assigned_to_name?: string
   candidate_name?: string
   company_name?: string
@@ -99,6 +104,7 @@ type BasicTask = {
 }
 
 function Activity({ summary, admin }: {summary:boolean; admin:boolean}) {
+  const [needsMigration,setNeedsMigration]=useState(false)
   const [basic,setBasic]=useState<BasicTask[]|null>(null)
   const [rows,setRows]=useState<Row[]>([])
   const [filters,setFilters]=useState<Record<string,string>>({})
@@ -117,6 +123,7 @@ function Activity({ summary, admin }: {summary:boolean; admin:boolean}) {
         setBasic(null)
         setRows(result.data as Row[])
       } else {
+        setNeedsMigration(result.timing_version===0)
         setBasic(result.data as BasicTask[])
         return
       }
@@ -134,7 +141,11 @@ function Activity({ summary, admin }: {summary:boolean; admin:boolean}) {
       <header><h2>{summary?'Tasks Summary':'Task Reports'}</h2>
         <button className="btn btn-outline-primary" onClick={()=>refresh(revision+1)}>Refresh</button>
       </header>
-      <p className="alert alert-warning">Read-only report. Stored minutes are unverified. Deploy the timing API and run the database migration to review timestamps and correct records.</p>
+      <p className="alert alert-info" role="status">
+        {needsMigration ? 'The timing API is connected. The database still needs the timing migration.'
+          : 'This server returned the basic task report. Check the API deployment and configured API address.'}
+        {' '}Eastern timestamps and corrections are unavailable. Clock differences compare recorded times without timezone adjustments and may differ from elapsed time.
+      </p>
       {message && <p role="alert">{message}</p>}
       <div className="timing-filters">
         <label>Search<input value={filters.search||''} onChange={e=>change('search',e.target.value)}/></label>
@@ -144,11 +155,17 @@ function Activity({ summary, admin }: {summary:boolean; admin:boolean}) {
         </select></label>
       </div>
       <div className="table-responsive"><table className="table table-hover">
-        <thead><tr><th>ID</th><th>Task</th><th>Candidate</th><th>Client</th><th>Assigned to</th><th>Status</th><th>Stored minutes</th></tr></thead>
-        <tbody>{matches.slice(index*20,index*20+20).map(row=><tr key={row.id}>
-          <td>{row.id}</td><td>{row.title||'—'}</td><td>{row.candidate_name||'—'}</td><td>{row.company_name||'—'}</td>
-          <td>{row.assigned_to_name||'—'}</td><td>{row.status}</td><td>{Number(row.duration)<0?'Invalid':row.duration??'—'}</td>
-        </tr>)}</tbody>
+        <thead><tr><th>ID</th><th>Task</th><th>Due date</th><th>Candidate</th><th>Client</th><th>Assigned by</th><th>Assigned to</th><th>Status</th><th>Stored minutes</th><th>Clock difference (hh:mm:ss)</th><th>Comparison</th></tr></thead>
+        <tbody>{matches.slice(index*20,index*20+20).map(row=>{
+          const {seconds,check}=compareClock(row)
+          return <tr key={row.id}>
+            <td>{row.id}</td><td>{row.title||'—'}</td><td>{row.due_date||'—'}</td>
+            <td>{row.candidate_name||'—'}</td><td>{row.company_name||'—'}</td>
+            <td>{row.assigned_by||'—'}</td><td>{row.assigned_to_name||'—'}</td><td>{row.status}</td>
+            <td>{row.duration??'—'}</td><td>{duration(seconds)}</td>
+            <td className={check==='Duration mismatch'?'text-danger fw-bold':''}>{check}</td>
+          </tr>
+        })}</tbody>
       </table></div>
       <footer>{matches.length} tasks
         <button className="btn btn-light" disabled={!index} onClick={()=>setPage(index-1)}>Previous</button>

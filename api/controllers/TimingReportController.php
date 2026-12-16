@@ -8,13 +8,13 @@ final class TimingReportController
         $db = (new Database())->connect();
         // Before migration only expose the basic report, with no correction controls.
         if (!$db->query("SHOW COLUMNS FROM tasks LIKE 'timing_version'")->fetchColumn()) {
-            $rows=$db->query("SELECT t.id,t.title,t.duration,s.name status,tt.name task_type,
+            $rows=$db->query("SELECT t.id,t.title,t.duration,t.due_date,t.task_start_time,t.task_end_time,creator.name assigned_by,s.name status,tt.name task_type,
                 c.name candidate_name,cl.company_name,u.name assigned_to_name
                 FROM tasks t LEFT JOIN task_status_master s ON s.id=t.status_id
                 LEFT JOIN task_types tt ON tt.id=t.task_type_id LEFT JOIN candidates c ON c.id=t.candidate_id
                 LEFT JOIN clients cl ON cl.id=t.client_id LEFT JOIN task_assignments a ON a.id=(
                     SELECT x.id FROM task_assignments x WHERE x.task_id=t.id ORDER BY x.is_active DESC,x.id DESC LIMIT 1)
-                LEFT JOIN users u ON u.id=a.user_id ORDER BY t.id DESC")->fetchAll(PDO::FETCH_ASSOC);
+                LEFT JOIN users creator ON creator.id=a.assigned_by LEFT JOIN users u ON u.id=a.user_id ORDER BY t.id DESC")->fetchAll(PDO::FETCH_ASSOC);
             echo json_encode(['success'=>true,'timing_version'=>0,'data'=>$rows],JSON_THROW_ON_ERROR);
             return;
         }
