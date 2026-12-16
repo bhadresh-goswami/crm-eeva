@@ -6,17 +6,8 @@ import ManagerWorkspaceHeader from '../../../shared/components/ManagerWorkspaceH
 import { useAuth } from '../../../context/AuthContext'
 
 
-type WorkloadCounts = {
-  ownerId: number
-  coordinatorName: string
-  assignedTasks: number
-  pendingTasks: number
-  inProgressTasks: number
-  completedTasks: number
-  overdueTasks: number
-  totalActiveTasks: number
-  totalWorkMinutes: number
-}
+import { easternDate } from '../../../utils/timezone'
+import { defaultWorkloadRange, parseDateOnly, readWorkload, type WorkloadCounts } from './workloadResponse'
 
 type WorkloadHealth = {
   label: 'Well Utilized' | 'Moderately Utilized' | 'Under Utilized'
@@ -50,12 +41,6 @@ const getWorkloadHealth = (percentage: number): WorkloadHealth => {
 const getWorkloadPercentage = (workMinutes: number, expectedCapacityMinutes: number) => {
   if (expectedCapacityMinutes <= 0) return 0
   return Math.round((workMinutes / expectedCapacityMinutes) * 100)
-}
-
-const parseDateOnly = (value: string) => {
-  const [year, month, day] = value.split('-').map(Number)
-  if (!year || !month || !day) return null
-  return new Date(year, month - 1, day)
 }
 
 const getWorkingDaysInclusive = (start: Date, end: Date) => {
@@ -98,14 +83,14 @@ const TeamWorkloadReport = () => {
   const { user } = useAuth()
   const [workloadCounts,setRows]=useState<WorkloadCounts[]>([])
   const [includeOpen,setIncludeOpen]=useState(true)
-  const [request,setRequest]=useState({query:'',includeOpen:true})
-  const [applied,setApplied]=useState({from:'',to:''})
+  const [request,setRequest]=useState(()=>defaultWorkloadRange(easternDate()))
+  const [applied,setApplied]=useState({from:request.from,to:request.to})
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
   const [search, setSearch] = useState('')
   const [coordinator, setCoordinator] = useState('all')
-  const [fromDate, setFromDate] = useState('')
-  const [toDate, setToDate] = useState('')
+  const [fromDate, setFromDate] = useState(request.from)
+  const [toDate, setToDate] = useState(request.to)
   const [page, setPage] = useState(1)
   const [pageSize, setPageSize] = useState(10)
   const [sort, setSort] = useState<SortState>({ key: 'coordinatorName', direction: 'asc' })
@@ -119,14 +104,20 @@ const TeamWorkloadReport = () => {
     // Skip the discarded mount when React runs its development cleanup.
     queueMicrotask(()=>{
       if (controller.signal.aborted) return
-      apiRequest<{data:WorkloadCounts[];from:string;to:string}>('/manager/reports/team-workload'+request.query,
+      const query = new URLSearchParams({from:request.from,to:request.to,include_open:request.includeOpen?'1':'0'})
+      apiRequest<unknown>('/manager/reports/team-workload?'+query,
         {signal:controller.signal,suppressErrorToast:true,cache:'no-store'})
-        .then(result=>{
+        .then(payload=>{
           if (controller.signal.aborted) return
+          const result=readWorkload(payload,request)
+          if (!result) {
+            setError('The workload API returned an invalid report. Check the API deployment and retry.')
+            return
+          }
           setApplied({from:result.from,to:result.to})
           setFromDate(result.from)
           setToDate(result.to)
-          setRows(result.data)
+          setRows(result.rows)
         }).catch(()=>{
           if (!controller.signal.aborted) setError('Unable to load team workload. Check the dates and try Apply again.')
         }).finally(()=>{if (!controller.signal.aborted) setLoading(false)})
@@ -219,8 +210,8 @@ const TeamWorkloadReport = () => {
             <input className="form-control" type="date" value={toDate} onChange={(event) => setToDate(event.target.value)} />
           </div>
           <div className="col-12 col-md-2 d-flex gap-2">
-            <button className="btn btn-outline-secondary w-100" type="button" onClick={() => { setSearch(''); setCoordinator('all'); setIncludeOpen(true); setRequest({query:'',includeOpen:true}) }}>Reset</button>
-            <button className="btn btn-primary w-100" type="button" disabled={loading || !fromDate || !toDate || fromDate>toDate} onClick={()=>setRequest({query:'?'+new URLSearchParams({from:fromDate,to:toDate,include_open:includeOpen?'1':'0'}),includeOpen})}>Apply</button>
+            <button className="btn btn-outline-secondary w-100" type="button" onClick={() => { setSearch(''); setCoordinator('all'); setIncludeOpen(true); const range=defaultWorkloadRange(easternDate()); setFromDate(range.from); setToDate(range.to); setRequest(range) }}>Reset</button>
+            <button className="btn btn-primary w-100" type="button" disabled={loading || !fromDate || !toDate || fromDate>toDate} onClick={()=>setRequest({from:fromDate,to:toDate,includeOpen})}>Apply</button>
           </div>
         </div>
       </div>
