@@ -1,4 +1,5 @@
 <?php
+require_once __DIR__.'/../services/ReportWindow.php';
 
 require_once dirname(__DIR__) . "/config/database.php";
 require_once dirname(__DIR__) . "/services/EmailService.php";
@@ -15,31 +16,15 @@ class DashboardController {
 
         $data = [];
 
-        $data['total_tasks'] = $conn->query("SELECT COUNT(*) FROM tasks")->fetchColumn();
-
-        $data['pending_tasks'] = $conn->query("
-            SELECT COUNT(*) FROM tasks t
-            JOIN task_status_master ts ON t.status_id = ts.id
-            WHERE ts.name = 'Pending'
-        ")->fetchColumn();
-
-        $data['assigned_tasks'] = $conn->query("
-            SELECT COUNT(*) FROM tasks t
-            JOIN task_status_master ts ON t.status_id = ts.id
-            WHERE ts.name = 'Assigned'
-        ")->fetchColumn();
-
-        $data['cancelled_tasks'] = $conn->query("
-            SELECT COUNT(*) FROM tasks t
-            JOIN task_status_master ts ON t.status_id = ts.id
-            WHERE ts.name = 'Cancelled'
-        ")->fetchColumn();
-
-        $data['completed_tasks'] = $conn->query("
-            SELECT COUNT(*) FROM tasks t
-            JOIN task_status_master ts ON t.status_id = ts.id
-            WHERE LOWER(ts.name) = 'completed'
-        ")->fetchColumn();
+        $counts = $conn->prepare("SELECT COUNT(*) total_tasks,
+            COUNT(CASE WHEN LOWER(ts.name)='pending' THEN 1 END) pending_tasks,
+            COUNT(CASE WHEN LOWER(ts.name)='assigned' THEN 1 END) assigned_tasks,
+            COUNT(CASE WHEN LOWER(ts.name)='cancelled' THEN 1 END) cancelled_tasks,
+            COUNT(CASE WHEN LOWER(ts.name)='completed' THEN 1 END) completed_tasks
+            FROM tasks t LEFT JOIN task_status_master ts ON ts.id=t.status_id
+            WHERE ".ReportWindow::RECENT);
+        $counts->execute(ReportWindow::dates());
+        $data = $counts->fetch(PDO::FETCH_ASSOC);
 
         $data['total_clients'] = $conn->query("SELECT COUNT(*) FROM clients")->fetchColumn();
 
@@ -209,6 +194,10 @@ class DashboardController {
         ";
 
         $params = [$status];
+        if (!$date && ($_GET['period'] ?? '') === '3m') {
+            $query .= ' AND '.ReportWindow::RECENT;
+            array_push($params,...ReportWindow::dates());
+        }
         if ($date) {
             $query .= " AND DATE(t.due_date) = ?";
             $params[] = $date;

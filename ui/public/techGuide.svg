@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 122 32" role="img" aria-label="techGuide">
+ <rect x="1" y="3" width="26" height="26" rx="8" fill="#193b78"/>
+ <path d="M6 16 22 8l-7 16-2-6z" fill="#53e3d2"/>
+ <path d="m13 18 9-10-7 16z" fill="#fff"/>
+ <text x="32" y="22" font-family="Arial,sans-serif" font-size="18" font-weight="700" letter-spacing="-.7" fill="#172b52">tech<tspan fill="#1166ca">Guide</tspan></text>
+</svg>

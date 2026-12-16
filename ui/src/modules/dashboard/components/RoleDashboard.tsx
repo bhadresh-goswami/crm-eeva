@@ -395,7 +395,7 @@ const RoleDashboard = ({ roleLabel, mode }: RoleDashboardProps) => {
   }, [mode, tasks])
 
   return (
-    <PageContainer title={`${roleLabel} Dashboard`} description="Task status and workload across your workspace.">
+    <PageContainer title={`${roleLabel} Dashboard`} description={mode === 'admin' ? "Last three months in Eastern time, plus all open tasks." : "Task status and workload across your workspace."}>
       {error ? <p className="dashboard-notice">{error}</p> : null}
 
       <div className="metric-grid dashboard-cards section">

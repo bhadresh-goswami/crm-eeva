@@ -1,12 +1,13 @@
-import { easternDate } from '../../../utils/timezone'
+import { apiRequest } from '../../../api/client'
 import { useEffect, useMemo, useState } from 'react'
 import { BsArrowDownUp, BsDownload } from 'react-icons/bs'
 import PageContainer from '../../../shared/components/PageContainer'
 import ManagerWorkspaceHeader from '../../../shared/components/ManagerWorkspaceHeader'
 import { useAuth } from '../../../context/AuthContext'
-import { getTasks, type TaskRecord } from '../api/tasksApi'
+
 
 type WorkloadCounts = {
+  ownerId: number
   coordinatorName: string
   assignedTasks: number
   pendingTasks: number
@@ -38,14 +39,6 @@ type SortState = {
 const pageSizes = [10, 25, 50, 100]
 const minutesPerWorkingDay = 480
 const minimumMonthlyWorkingDays = 20
-const isOverdueTask = (task: TaskRecord) => {
-  const normalizedStatus = task.status.toLowerCase().trim()
-  if (!task.due_date || ['completed', 'cancelled'].includes(normalizedStatus)) return false
-  if (task.end_epoch) return task.end_epoch * 1000 < Date.now()
-  const due = task.due_date.slice(0, 10)
-  return due < easternDate()
-}
-
 const csvEscape = (value: string | number) => `"${String(value).replaceAll('"', '""')}"`
 
 const getWorkloadHealth = (percentage: number): WorkloadHealth => {
@@ -101,14 +94,12 @@ const getExpectedCapacityMinutes = (fromDate: string, toDate: string) => {
   return minimumMonthlyWorkingDays * minutesPerWorkingDay
 }
 
-const getTaskDurationMinutes = (task: TaskRecord) => {
-  const duration = Number(task.duration)
-  return Number.isFinite(duration) && duration > 0 ? duration : 0
-}
-
 const TeamWorkloadReport = () => {
   const { user } = useAuth()
-  const [tasks, setTasks] = useState<TaskRecord[]>([])
+  const [workloadCounts,setRows]=useState<WorkloadCounts[]>([])
+  const [includeOpen,setIncludeOpen]=useState(true)
+  const [request,setRequest]=useState({query:'',includeOpen:true})
+  const [applied,setApplied]=useState({from:'',to:''})
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
   const [search, setSearch] = useState('')
@@ -119,76 +110,37 @@ const TeamWorkloadReport = () => {
   const [pageSize, setPageSize] = useState(10)
   const [sort, setSort] = useState<SortState>({ key: 'coordinatorName', direction: 'asc' })
 
-  const loadReport = async () => {
-    try {
-      setLoading(true)
-      setError(null)
-      setTasks(await getTasks())
-    } catch (loadError) {
-      setError(loadError instanceof Error ? loadError.message : 'Unable to load team workload report.')
-      setTasks([])
-    } finally {
-      setLoading(false)
-    }
-  }
-
   useEffect(() => {
-    void loadReport()
-  }, [])
-
-  useEffect(() => {
+    const controller=new AbortController()
+    setLoading(true)
+    setError(null)
+    setRows([])
     setPage(1)
-  }, [search, coordinator, fromDate, toDate, pageSize])
-
-  const filteredTasks = useMemo(() => tasks.filter((task) => {
-    const taskDate = task.due_date?.slice(0, 10) || ''
-    if (fromDate && taskDate < fromDate) return false
-    if (toDate && taskDate > toDate) return false
-    const owner = task.assigned_to_name?.trim() || 'Unassigned'
-    if (coordinator !== 'all' && owner !== coordinator) return false
-    return true
-  }), [coordinator, fromDate, tasks, toDate])
-
-  const coordinatorOptions = useMemo(() => {
-    const names = new Set(tasks.map((task) => task.assigned_to_name?.trim() || 'Unassigned'))
-    return Array.from(names).sort((a, b) => a.localeCompare(b))
-  }, [tasks])
-
-  const expectedCapacityMinutes = useMemo(() => getExpectedCapacityMinutes(fromDate, toDate), [fromDate, toDate])
-
-  const workloadCounts = useMemo(() => {
-    const map = new Map<string, WorkloadCounts>()
-
-    filteredTasks.forEach((task) => {
-      const name = task.assigned_to_name?.trim() || 'Unassigned'
-      const row = map.get(name) ?? {
-        coordinatorName: name,
-        assignedTasks: 0,
-        pendingTasks: 0,
-        inProgressTasks: 0,
-        completedTasks: 0,
-        overdueTasks: 0,
-        totalActiveTasks: 0,
-        totalWorkMinutes: 0,
-      }
-
-      const normalizedStatus = task.status.toLowerCase().trim()
-      if (normalizedStatus === 'assigned') row.assignedTasks += 1
-      if (normalizedStatus === 'pending') row.pendingTasks += 1
-      if (normalizedStatus === 'in progress' || normalizedStatus === 'in_progress') row.inProgressTasks += 1
-      if (normalizedStatus === 'completed') row.completedTasks += 1
-      if (isOverdueTask(task)) row.overdueTasks += 1
-      row.totalActiveTasks = row.assignedTasks + row.pendingTasks + row.inProgressTasks + row.overdueTasks
-      row.totalWorkMinutes += getTaskDurationMinutes(task)
-      map.set(name, row)
+    // Skip the discarded mount when React runs its development cleanup.
+    queueMicrotask(()=>{
+      if (controller.signal.aborted) return
+      apiRequest<{data:WorkloadCounts[];from:string;to:string}>('/manager/reports/team-workload'+request.query,
+        {signal:controller.signal,suppressErrorToast:true,cache:'no-store'})
+        .then(result=>{
+          if (controller.signal.aborted) return
+          setApplied({from:result.from,to:result.to})
+          setFromDate(result.from)
+          setToDate(result.to)
+          setRows(result.data)
+        }).catch(()=>{
+          if (!controller.signal.aborted) setError('Unable to load team workload. Check the dates and try Apply again.')
+        }).finally(()=>{if (!controller.signal.aborted) setLoading(false)})
     })
+    return ()=>controller.abort()
+  },[request])
 
-    return Array.from(map.values())
-  }, [filteredTasks])
-
+  useEffect(()=>setPage(1),[search,coordinator,pageSize])
+  const expectedCapacityMinutes=getExpectedCapacityMinutes(applied.from,applied.to)
+  const coordinatorOptions=workloadCounts.slice().sort((a,b)=>a.coordinatorName.localeCompare(b.coordinatorName))
   const visibleRows = useMemo<WorkloadRow[]>(() => {
     const normalizedSearch = search.trim().toLowerCase()
-    const filteredRows = workloadCounts.filter((row) => !normalizedSearch || row.coordinatorName.toLowerCase().includes(normalizedSearch))
+    const filteredRows = workloadCounts.filter(row => (coordinator==='all' || String(row.ownerId)===coordinator) &&
+      row.coordinatorName.toLowerCase().includes(normalizedSearch))
 
     return filteredRows.map((row) => {
       const workloadPercentage = getWorkloadPercentage(row.totalWorkMinutes, expectedCapacityMinutes)
@@ -199,7 +151,7 @@ const TeamWorkloadReport = () => {
         workloadHealth: getWorkloadHealth(workloadPercentage),
       }
     })
-  }, [expectedCapacityMinutes, workloadCounts, search])
+  }, [expectedCapacityMinutes, workloadCounts, search, coordinator])
 
   const sortedRows = useMemo(() => [...visibleRows].sort((a, b) => {
     const aValue = a[sort.key]
@@ -220,7 +172,7 @@ const TeamWorkloadReport = () => {
   }
 
   const exportRows = (extension: 'csv' | 'xls') => {
-    const headers = ['Coordinator Name', 'Assigned Tasks', 'Pending Tasks', 'In Progress Tasks', 'Completed Tasks', 'Overdue Tasks', 'Total Active Tasks', 'Total Work Minutes', 'Expected Capacity Minutes', 'Workload Percentage']
+    const headers = ['Assignee', 'Assigned Tasks', 'Pending Tasks', 'In Progress Tasks', 'Completed Tasks', 'Overdue Tasks', 'Total Active Tasks', 'Planned Minutes', 'Expected Capacity Minutes', 'Workload Percentage']
     const body = sortedRows.map((row) => [
       row.coordinatorName,
       row.assignedTasks,
@@ -244,18 +196,18 @@ const TeamWorkloadReport = () => {
 
   return (
     <PageContainer title={user?.role === 'manager' ? undefined : "Team Workload Report"} description={user?.role === 'manager' ? undefined : "Coordinator workload distribution and performance."}>
-      {user?.role === 'manager' ? <ManagerWorkspaceHeader title="Business insights and operational analytics." subtitle="Analyze workload, productivity, task trends, and performance metrics." /> : null}
+      {user?.role === 'manager' ? <ManagerWorkspaceHeader title="Team Workload" subtitle="Review assignments, overdue work and planned capacity." /> : null}
       <div className="filter-card mb-3">
         <div className="row g-3 align-items-end">
           <div className="col-12 col-md-3">
-            <label className="form-label">Search coordinator</label>
-            <input className="form-control" value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search coordinator" />
+            <label className="form-label">Search assignee</label>
+            <input className="form-control" value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search assignee" />
           </div>
           <div className="col-12 col-md-3">
-            <label className="form-label">Coordinator</label>
+            <label className="form-label">Assignee</label>
             <select className="form-select" value={coordinator} onChange={(event) => setCoordinator(event.target.value)}>
-              <option value="all">All Coordinators</option>
-              {coordinatorOptions.map((name) => <option key={name} value={name}>{name}</option>)}
+              <option value="all">All assignees</option>
+              {coordinatorOptions.map(row => <option key={row.ownerId} value={row.ownerId}>{row.coordinatorName}</option>)}
             </select>
           </div>
           <div className="col-6 col-md-2">
@@ -267,15 +219,16 @@ const TeamWorkloadReport = () => {
             <input className="form-control" type="date" value={toDate} onChange={(event) => setToDate(event.target.value)} />
           </div>
           <div className="col-12 col-md-2 d-flex gap-2">
-            <button className="btn btn-outline-secondary w-100" type="button" onClick={() => { setSearch(''); setCoordinator('all'); setFromDate(''); setToDate('') }}>Reset</button>
-            <button className="btn btn-primary w-100" type="button" onClick={loadReport}>Apply</button>
+            <button className="btn btn-outline-secondary w-100" type="button" onClick={() => { setSearch(''); setCoordinator('all'); setIncludeOpen(true); setRequest({query:'',includeOpen:true}) }}>Reset</button>
+            <button className="btn btn-primary w-100" type="button" disabled={loading || !fromDate || !toDate || fromDate>toDate} onClick={()=>setRequest({query:'?'+new URLSearchParams({from:fromDate,to:toDate,include_open:includeOpen?'1':'0'}),includeOpen})}>Apply</button>
           </div>
         </div>
       </div>
 
-      {error ? <p className="dashboard-notice">{error}</p> : null}
+      <label className="mb-2"><input type="checkbox" checked={includeOpen} onChange={e=>setIncludeOpen(e.target.checked)}/> Include open tasks outside the selected dates</label>
+      {error ? <p role="alert" className="dashboard-notice">{error}</p> : !loading && <p>Eastern dates · {applied.from} to {applied.to}{request.includeOpen?' · All open tasks included':''}. Planned minutes cover the selected dates only. Overdue tasks count once.</p>}
 
-      <div className="table-card">
+      <div className="table-card" hidden={!!error}>
         <div className="d-flex flex-wrap justify-content-between align-items-center gap-2 p-2">
           <div className="d-flex align-items-center gap-2">
             <small className="text-muted">Rows:</small>
@@ -284,8 +237,8 @@ const TeamWorkloadReport = () => {
             </select>
           </div>
           <div className="d-flex gap-2">
-            <button className="btn btn-success btn-sm" type="button" onClick={() => exportRows('csv')}><BsDownload className="me-1" />Export CSV</button>
-            <button className="btn btn-success btn-sm" type="button" onClick={() => exportRows('xls')}><BsDownload className="me-1" />Export Excel</button>
+            <button className="btn btn-success btn-sm" type="button" disabled={loading || !sortedRows.length} onClick={() => exportRows('csv')}><BsDownload className="me-1" />Export CSV</button>
+            <button className="btn btn-success btn-sm" type="button" disabled={loading || !sortedRows.length} onClick={() => exportRows('xls')}><BsDownload className="me-1" />Export Excel</button>
           </div>
         </div>
         <div className="table-wrapper manager-reports-table__wrapper">
@@ -293,14 +246,14 @@ const TeamWorkloadReport = () => {
             <thead>
               <tr>
                 {[
-                  ['coordinatorName', 'Coordinator Name'],
+                  ['coordinatorName', 'Assignee'],
                   ['assignedTasks', 'Assigned Tasks'],
                   ['pendingTasks', 'Pending Tasks'],
                   ['inProgressTasks', 'In Progress Tasks'],
                   ['completedTasks', 'Completed Tasks'],
                   ['overdueTasks', 'Overdue Tasks'],
                   ['totalActiveTasks', 'Total Active Tasks'],
-                  ['totalWorkMinutes', 'Total Work Minutes'],
+                  ['totalWorkMinutes', 'Planned Minutes'],
                   ['workloadPercentage', 'Workload Percentage'],
                 ].map(([key, label]) => (
                   <th key={key}>
@@ -315,7 +268,7 @@ const TeamWorkloadReport = () => {
               ) : pagedRows.length === 0 ? (
                 <tr><td colSpan={9} className="text-center">No workload data found.</td></tr>
               ) : pagedRows.map((row) => (
-                <tr key={row.coordinatorName}>
+                <tr key={row.ownerId}>
                   <td>{row.coordinatorName}</td>
                   <td>{row.assignedTasks}</td>
                   <td>{row.pendingTasks}</td>
@@ -336,7 +289,7 @@ const TeamWorkloadReport = () => {
           </table>
         </div>
         <div className="d-flex flex-wrap justify-content-between align-items-center gap-2 p-2">
-          <small className="text-muted">Showing {pagedRows.length} of {sortedRows.length} coordinators</small>
+          <small className="text-muted">Showing {pagedRows.length} of {sortedRows.length} assignees</small>
           <div className="btn-group">
             <button className="btn btn-outline-secondary btn-sm" type="button" disabled={page <= 1} onClick={() => setPage((current) => Math.max(1, current - 1))}>Previous</button>
             <button className="btn btn-outline-secondary btn-sm" type="button" disabled>Page {page} of {totalPages}</button>

@@ -1,4 +1,5 @@
 <?php
+require_once __DIR__.'/../services/ReportWindow.php';
 require_once __DIR__.'/../services/TaskTiming.php';
 require_once dirname(__DIR__) . '/services/TaskDuration.php';
 
@@ -11,6 +12,53 @@ class ManagerReportsController {
     public function __construct() {
         $db = new Database();
         $this->conn = $db->connect();
+    }
+
+    public function teamWorkload(): void {
+        [$defaultFrom,$today] = ReportWindow::dates();
+        $from = $_GET['from'] ?? $defaultFrom;
+        $to = $_GET['to'] ?? $today;
+        foreach ([$from,$to] as $date) {
+            if (!is_string($date) || !preg_match('/^\d{4}-\d{2}-\d{2}$/D',$date)
+                || !checkdate((int)substr($date,5,2),(int)substr($date,8,2),(int)substr($date,0,4))
+                || $from > $to) {
+                http_response_code(422);
+                echo json_encode(['message'=>'Select a valid date range.']);
+                return;
+            }
+        }
+        $open = ReportWindow::OPEN;
+        $day = ReportWindow::DATE;
+        $includeOpen = ($_GET['include_open'] ?? '1') === '1';
+        $filter = $includeOpen ? ReportWindow::RECENT : "$day BETWEEN ? AND ?";
+        $migrated = $this->hasColumn('tasks','scheduled_end_utc') && $this->hasColumn('tasks','scheduled_start_utc');
+        $late = $migrated ? 'COALESCE(t.scheduled_end_utc < UTC_TIMESTAMP(), t.due_date < ?)' : 't.due_date < ?';
+        $minutes = $migrated ? 'TIMESTAMPDIFF(MINUTE,t.scheduled_start_utc,t.scheduled_end_utc)'
+            : 'FLOOR(MOD(TIME_TO_SEC(t.end_time)-TIME_TO_SEC(t.start_time)+86400,86400)/60)';
+        // Select a single current assignee so duplicate active assignments cannot inflate totals.
+        $stmt = $this->conn->prepare("SELECT a.user_id AS ownerId,
+            COALESCE(NULLIF(TRIM(u.name),''),'Unassigned') AS coordinatorName,
+            SUM(LOWER(ts.name)='assigned' OR (ts.name='Pending' AND a.user_id IS NOT NULL)) assignedTasks,
+            SUM(COALESCE(ts.name,'Pending')='Pending' AND a.user_id IS NULL) pendingTasks,
+            SUM(LOWER(REPLACE(ts.name,'_',' ')) IN ('active','in progress','running')) inProgressTasks,
+            SUM(LOWER(ts.name)='completed') completedTasks,
+            SUM(($open) AND ($late)) overdueTasks,
+            SUM($open) totalActiveTasks,
+            SUM(CASE WHEN $day BETWEEN ? AND ? AND LOWER(ts.name)<>'cancelled'
+                THEN GREATEST(0,COALESCE($minutes,0)) ELSE 0 END) totalWorkMinutes
+            FROM tasks t LEFT JOIN task_status_master ts ON ts.id=t.status_id
+            LEFT JOIN (SELECT task_id,MAX(id) id FROM task_assignments WHERE is_active=1 GROUP BY task_id) last_a ON last_a.task_id=t.id
+            LEFT JOIN task_assignments a ON a.id=last_a.id
+            LEFT JOIN users u ON u.id=a.user_id
+            WHERE $filter GROUP BY a.user_id,u.name");
+        $stmt->execute([$today,$from,$to,$from,$to]);
+        $rows=$stmt->fetchAll(PDO::FETCH_ASSOC);
+        foreach ($rows as &$row) {
+            foreach ($row as $key=>$value) {
+                if ($key!=='coordinatorName') $row[$key]=(int)$value;
+            }
+        }
+        echo json_encode(['success'=>true,'from'=>$from,'to'=>$to,'data'=>$rows]);
     }
 
     private function tableExists(string $table): bool {

@@ -1,4 +1,5 @@
 <?php
+require_once __DIR__.'/../services/ReportWindow.php';
 require_once dirname(__DIR__) . '/services/TaskTiming.php';
 require_once dirname(__DIR__) . '/services/TaskDuration.php';
 
@@ -772,6 +773,10 @@ public function downloadFile() {
         $pageSize = min(100, max(1, (int)($_GET['page_size'] ?? 10)));
         $offset = ($page - 1) * $pageSize;
 
+        $columns = $this->getTableColumns($conn,'tasks');
+        $plan = in_array('scheduled_start_utc',$columns,true) && in_array('scheduled_end_utc',$columns,true)
+            ? 'TIMESTAMPDIFF(MINUTE,t.scheduled_start_utc,t.scheduled_end_utc)'
+            : 'FLOOR(MOD(TIME_TO_SEC(t.end_time)-TIME_TO_SEC(t.start_time)+86400,86400)/60)';
         $query = "
             SELECT
                 t.id,
@@ -783,7 +788,7 @@ public function downloadFile() {
                 t.due_date,
                 t.start_time,
                 t.end_time,
-                TIMESTAMPDIFF(MINUTE,t.scheduled_start_utc,t.scheduled_end_utc) AS duration,
+                {$plan} AS duration,
                 COALESCE(c.company_name, c.name) AS client_name,
                 cand.name AS candidate_name,
                 ts.name AS status,
@@ -833,6 +838,10 @@ public function downloadFile() {
         if ($candidateId) { $query .= " AND t.candidate_id = ?"; $params[] = $candidateId; }
         if ($taskTypeId) { $query .= " AND t.task_type_id = ?"; $params[] = $taskTypeId; }
         if ($assignedTo) { $query .= " AND ta.user_id = ?"; $params[] = $assignedTo; }
+        if (($_GET['period'] ?? '') === '3m' && !$dateFrom && !$dateTo) {
+            $query .= ' AND '.ReportWindow::RECENT;
+            array_push($params,...ReportWindow::dates());
+        }
         if ($dateFrom !== '') { $query .= " AND t.due_date >= ?"; $params[] = $dateFrom; }
         if ($dateTo !== '') { $query .= " AND t.due_date < DATE_ADD(?, INTERVAL 1 DAY)"; $params[] = $dateTo; }
         if ($search !== '') {
@@ -870,6 +879,10 @@ public function downloadFile() {
         header('Cache-Control: no-store, max-age=0');
         $db = new Database(); $conn = $db->connect();
         $where = ['1=1']; $params = [];
+        if (($_GET['period'] ?? '') === '3m' && empty($_GET['date_from']) && empty($_GET['date_to'])) {
+            $where[]=ReportWindow::RECENT;
+            $params=ReportWindow::dates();
+        }
         if ($id = filter_var($_GET['company_id'] ?? null, FILTER_VALIDATE_INT)) { $where[] = 't.client_id = ?'; $params[] = $id; }
         if ($id = filter_var($_GET['candidate_id'] ?? null, FILTER_VALIDATE_INT)) { $where[] = 't.candidate_id = ?'; $params[] = $id; }
         if ($id = filter_var($_GET['task_type_id'] ?? null, FILTER_VALIDATE_INT)) { $where[] = 't.task_type_id = ?'; $params[] = $id; }

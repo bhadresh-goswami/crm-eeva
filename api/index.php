@@ -502,6 +502,10 @@ elseif ($uri === "/manager/reports/tech-vs-task-details" && ($method === "GET" |
     authorize($user,['admin','manager']);
     (new ManagerReportsController())->techVsTaskDetails();
 }
+elseif ($uri === "/manager/reports/team-workload" && $method === "GET") {
+    authorize($user,['admin','manager']);
+    (new ManagerReportsController())->teamWorkload();
+}
 elseif ($uri === "/manager/reports/tasks-summary" && $method === "GET") {
     authorize($user,['admin','manager']);
     (new ManagerReportsController())->tasksSummary();

@@ -138,18 +138,15 @@ const managerStatusMap: Record<ManagerTaskStatus, string> = {
 }
 
 const getTasksByStatusRequest = async (status: ManagerTaskStatus) => {
-  const response = await apiRequest<unknown>(`/dashboard/tasks-by-status?status=${managerStatusMap[status]}`)
+  const response = await apiRequest<unknown>(`/dashboard/tasks-by-status?period=3m&status=${managerStatusMap[status]}`)
   const primary = asArray<Record<string, unknown>>(response).map((task) => normalizeTask({ ...task, status: task.status ?? status }))
-  if (primary.length > 0) return primary
-
-  const fallback = await apiRequest<unknown>(`/tasks/list?status=${status}`)
-  return asArray<Record<string, unknown>>(fallback).map((task) => normalizeTask({ ...task, status: task.status ?? status }))
+  return primary
 }
 
 export const getManagerDashboardSummary = async () => {
   const response = await apiRequest<Record<string, unknown>>('/dashboard/summary')
   if (response.completedTasks == null && response.completed_tasks == null) {
-    const result = await apiRequest<{data:{completed:number}}>('/tasks/summary')
+    const result = await apiRequest<{data:{completed:number}}>('/tasks/summary?period=3m')
     response.completed_tasks = result.data.completed
   }
   return normalizeSummary(response) as DashboardSummary

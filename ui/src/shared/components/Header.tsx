@@ -83,6 +83,8 @@ const Header = ({ onMenuToggle }: HeaderProps) => {
     <>
       <header className={`header${isTechnicalExpert ? ' header--expert-compact' : ''}`}>
         <div className="header__identity">
+          {['/candidates','/reports/candidates','/reports/candidate-performance'].includes(location.pathname) &&
+            <img src="/techGuide.svg" alt="techGuide" width="122" height="32" />}
           <button type="button" className="header__menu" onClick={onMenuToggle} aria-label="Toggle sidebar">☰</button>
           <div>
             <h1 className="header__title">Welcome, {user.name}</h1>

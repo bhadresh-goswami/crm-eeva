@@ -73,6 +73,7 @@ export type TaskTypeOption = {
 }
 
 type TaskQuery = {
+  recent?: boolean
   status?: string
   excludeStatus?: string
   section?: string
@@ -266,6 +267,7 @@ export const getTaskPage = async (query: TaskQuery = {}, signal?: AbortSignal): 
   if (query.taskTypeId) searchParams.set('task_type_id', String(query.taskTypeId))
   if (query.assignedTo) searchParams.set('assigned_to', String(query.assignedTo))
   if (query.dateFrom) searchParams.set('date_from', query.dateFrom)
+  if (query.recent) searchParams.set('period','3m')
   if (query.dateTo) searchParams.set('date_to', query.dateTo)
   if (query.sort) searchParams.set('sort', query.sort)
   if (query.direction) searchParams.set('direction', query.direction)
@@ -284,8 +286,14 @@ export const getTaskPage = async (query: TaskQuery = {}, signal?: AbortSignal): 
 export const getTasks = async (query: TaskQuery = {}) => {
   const first = await getTaskPage({ ...query, page: 1, pageSize: 100 })
   if (first.pagination.total_pages <= 1) return first.tasks
-  const remaining = await Promise.all(Array.from({ length: first.pagination.total_pages - 1 }, (_, index) => getTaskPage({ ...query, page: index + 2, pageSize: 100 })))
-  return [first, ...remaining].flatMap((page) => page.tasks)
+  const pages = [first]
+  // Bound legacy bulk readers until each has an aggregate or paginated API.
+  for (let page=2; page<=first.pagination.total_pages; page+=3) {
+    const batch = Array.from({length:Math.min(3,first.pagination.total_pages-page+1)},
+      (_,offset)=>getTaskPage({...query,page:page+offset,pageSize:100}))
+    pages.push(...await Promise.all(batch))
+  }
+  return pages.flatMap(page=>page.tasks)
 }
 
 const buildGlobalParams = (query: TaskQuery) => {
@@ -296,6 +304,7 @@ const buildGlobalParams = (query: TaskQuery) => {
   if (query.taskTypeId) params.set('task_type_id', String(query.taskTypeId))
   if (query.assignedTo) params.set('assigned_to', String(query.assignedTo))
   if (query.dateFrom) params.set('date_from', query.dateFrom)
+  if (query.recent) params.set('period','3m')
   if (query.dateTo) params.set('date_to', query.dateTo)
   return params
 }

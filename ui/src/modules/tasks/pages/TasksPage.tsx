@@ -282,6 +282,7 @@ const TasksPage = () => {
   const [debouncedSearch, setDebouncedSearch] = useState('')
   const [showMoreFilters, setShowMoreFilters] = useState(false)
   const [taskIdFilter, setTaskIdFilter] = useState('')
+  const [recent,setRecent] = useState(true)
   const [dateFrom, setDateFrom] = useState('')
   const [dateTo, setDateTo] = useState('')
   const [detailsTask, setDetailsTask] = useState<TaskRecord | null>(null)
@@ -351,7 +352,7 @@ const TasksPage = () => {
     setLoading(true)
     setError(null)
     try {
-      const result = await getTaskPage({ section: activeSection, page: currentPage, pageSize: rowsPerPage, search: taskIdFilter.trim() || debouncedSearch, companyId: companyFilter, candidateId: candidateFilter, taskTypeId: taskTypeFilter, assignedTo: assigneeFilter, dateFrom, dateTo, sort: sortConfig.key, direction: sortConfig.direction }, controller.signal)
+      const result = await getTaskPage({ recent, section: activeSection, page: currentPage, pageSize: rowsPerPage, search: taskIdFilter.trim() || debouncedSearch, companyId: companyFilter, candidateId: candidateFilter, taskTypeId: taskTypeFilter, assignedTo: assigneeFilter, dateFrom, dateTo, sort: sortConfig.key, direction: sortConfig.direction }, controller.signal)
       if (listAbortRef.current !== controller) return
       setTasks(result.tasks)
       setTotalTasks(result.pagination.total)
@@ -363,7 +364,7 @@ const TasksPage = () => {
     } finally {
       if (listAbortRef.current === controller) setLoading(false)
     }
-  }, [activeSection, assigneeFilter, candidateFilter, companyFilter, currentPage, dateFrom, dateTo, debouncedSearch, rowsPerPage, sortConfig.direction, sortConfig.key, taskIdFilter, taskTypeFilter])
+  }, [recent, activeSection, assigneeFilter, candidateFilter, companyFilter, currentPage, dateFrom, dateTo, debouncedSearch, rowsPerPage, sortConfig.direction, sortConfig.key, taskIdFilter, taskTypeFilter])
 
   useEffect(() => {
     void loadPage()
@@ -393,9 +394,9 @@ const TasksPage = () => {
 
   useEffect(() => {
     const controller = new AbortController()
-    void getTaskSummary({ search: taskIdFilter.trim() || debouncedSearch, companyId: companyFilter, candidateId: candidateFilter, taskTypeId: taskTypeFilter, assignedTo: assigneeFilter, dateFrom, dateTo }, controller.signal).then(setSummary).catch(() => undefined)
+    void getTaskSummary({ recent, search: taskIdFilter.trim() || debouncedSearch, companyId: companyFilter, candidateId: candidateFilter, taskTypeId: taskTypeFilter, assignedTo: assigneeFilter, dateFrom, dateTo }, controller.signal).then(setSummary).catch(() => undefined)
     return () => controller.abort()
-  }, [assigneeFilter, candidateFilter, companyFilter, dateFrom, dateTo, debouncedSearch, taskIdFilter, taskTypeFilter])
+  }, [recent, assigneeFilter, candidateFilter, companyFilter, dateFrom, dateTo, debouncedSearch, taskIdFilter, taskTypeFilter])
 
   useEffect(() => {
     const controller = new AbortController()
@@ -440,7 +441,7 @@ const TasksPage = () => {
 
   useEffect(() => {
     setCurrentPage(1)
-  }, [activeSection, assigneeFilter, candidateFilter, companyFilter, dateFrom, dateTo, debouncedSearch, rowsPerPage, taskIdFilter, taskTypeFilter])
+  }, [recent, activeSection, assigneeFilter, candidateFilter, companyFilter, dateFrom, dateTo, debouncedSearch, rowsPerPage, taskIdFilter, taskTypeFilter])
 
   useEffect(() => {
     if (currentPage > totalPages) {
@@ -789,7 +790,7 @@ const TasksPage = () => {
     try { setCancelledTasks((await getTaskPage({section:'cancelled',page:1,pageSize:100})).tasks) } catch { showToast({type:'error',message:'Unable to load cancelled tasks.'}) }
   }
 
-  const clearFilters = () => { setCandidateFilter(null);setCompanyFilter(null);setTaskTypeFilter(null);setAssigneeFilter(null);setTaskIdFilter('');setDateFrom('');setDateTo('');setSearch('') }
+  const clearFilters = () => { setRecent(true); setCandidateFilter(null);setCompanyFilter(null);setTaskTypeFilter(null);setAssigneeFilter(null);setTaskIdFilter('');setDateFrom('');setDateTo('');setSearch('') }
   const activeFilterCount = [candidateFilter, companyFilter, taskTypeFilter, assigneeFilter, taskIdFilter, dateFrom, dateTo].filter(Boolean).length
   const handleSectionChange = (section: string) => {
     setCurrentPage(1)
@@ -840,6 +841,12 @@ const TasksPage = () => {
 
       <div className="card tasks-filters task-filter-card">
         <div className="task-filter-toolbar">
+          <select className="task-toolbar-control" aria-label="Task period" value={dateFrom || dateTo ? 'custom' : recent ? 'recent' : 'all'}
+            onChange={e=>{setRecent(e.target.value==='recent');setDateFrom('');setDateTo('');setCurrentPage(1)}}>
+            <option value="recent">Last 3 months + open tasks</option>
+            <option value="all">All dates</option>
+            {(dateFrom || dateTo) && <option value="custom">Custom dates</option>}
+          </select>
           <div className="task-search"><BsSearch /><input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search tasks..." aria-label="Search task, candidate, company or Task ID" /></div>
           <button type="button" className={`task-filter-trigger ${showMoreFilters ? 'is-open' : ''}`} aria-expanded={showMoreFilters} onClick={() => setShowMoreFilters((value) => !value)}><BsFunnel/> Filter {activeFilterCount > 0 ? <strong>{activeFilterCount}</strong> : null}<span>⌄</span></button>
           <button type="button" className="task-toolbar-control" onClick={() => setShowMoreFilters(true)}>Company</button>

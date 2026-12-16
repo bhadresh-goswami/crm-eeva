@@ -149,7 +149,7 @@ const ManagerDashboard = () => {
   useEffect(() => {
     const isUserBusy = Boolean(assigningTask) || Boolean(detailTask)
     const interval = window.setInterval(async () => {
-      if (isUserBusy) return
+      if (isUserBusy || document.hidden) return
       try {
         const latestStamp = await getTasksLastUpdate()
         if (!latestStamp || latestStamp === lastKnownTaskUpdate) {
@@ -343,7 +343,7 @@ const ManagerDashboard = () => {
     <PageContainer>
       <ManagerWorkspaceHeader
         title="Manage assignments and task execution."
-        subtitle="Track task progress, monitor schedules, and ensure timely delivery across all coordinators and experts."
+        subtitle="Last three months in Eastern time, plus open tasks from any date."
         notificationCount={dashboardAlerts.rows.length}
         onNotificationsClick={() => setIsAlertsModalOpen(true)}
         actions={(
