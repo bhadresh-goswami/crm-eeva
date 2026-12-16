@@ -152,15 +152,25 @@ class ManagerReportsController {
         return FeedbackEligibility::sql('tt.name', 'tsm.name');
     }
 
-    private function scheduledTimeExpression(string $preferredColumn, string $fallbackColumn): string {
-        $candidates = [$preferredColumn, str_replace('scheduled_', 'assigned_', $preferredColumn), $fallbackColumn];
-        $expressions = [];
-        foreach ($candidates as $column) {
-            if ($this->hasColumn('tasks', $column)) {
-                $expressions[] = "t.{$column}";
-            }
-        }
-        return $expressions ? 'COALESCE(' . implode(', ', $expressions) . ')' : 'NULL';
+    // Only project verified clocks. Old installations and partial migrations may
+    // have independent task and assignment schemas.
+    private function timingExpressions(): array {
+        $columns = $this->conn->query("SELECT CONCAT(TABLE_NAME,'.',COLUMN_NAME)
+            FROM information_schema.columns WHERE table_schema=DATABASE()
+            AND table_name IN ('tasks','task_assignments')
+            AND column_name IN ('clock_verified','task_start_time','task_end_time',
+                'scheduled_start_utc','scheduled_end_utc','assigned_utc')")->fetchAll(PDO::FETCH_COLUMN);
+        $has = array_fill_keys($columns,true);
+        $verified = isset($has['tasks.clock_verified'],$has['tasks.task_start_time'],$has['tasks.task_end_time']);
+        return [
+            'start'=>$verified ? 'IF(t.clock_verified,t.task_start_time,NULL)' : 'NULL',
+            'end'=>$verified ? 'IF(t.clock_verified,t.task_end_time,NULL)' : 'NULL',
+            'duration'=>$verified ? TaskDuration::actualMinutesSql('tsm') : 'NULL',
+            'finished'=>$verified ? 'IF(t.clock_verified AND t.task_end_time>=t.task_start_time,TIMESTAMPDIFF(MINUTE,t.task_start_time,t.task_end_time),NULL)' : 'NULL',
+            'scheduledStart'=>isset($has['tasks.scheduled_start_utc']) ? 't.scheduled_start_utc' : 'NULL',
+            'scheduledEnd'=>isset($has['tasks.scheduled_end_utc']) ? 't.scheduled_end_utc' : 'NULL',
+            'assigned'=>isset($has['task_assignments.assigned_utc']) ? 'ta.assigned_utc' : 'NULL',
+        ];
     }
 
     private function bindListParams(PDOStatement $stmt, array $params): void {
@@ -189,10 +199,24 @@ class ManagerReportsController {
             $filterWhere = $this->applyFilters($params);
             if ($filterWhere !== '1=1') $where .= " AND {$filterWhere}";
             if ($extraWhere) $where .= " AND {$extraWhere}";
+            if ($extraWhere === 'tf.id IS NULL' && ($_GET['summary'] ?? '') === 'expert') {
+                $stmt = $this->conn->prepare("SELECT COALESCE(NULLIF(TRIM(u.name),''),'N/A') AS expertName,
+                    COUNT(DISTINCT t.id) AS pending_count " . $this->baseSelect() . "
+                    WHERE {$where} GROUP BY expertName ORDER BY pending_count DESC, expertName");
+                $this->bindListParams($stmt, $params);
+                $stmt->execute();
+                $summary = [];
+                foreach ($stmt as $row) {
+                    $summary[] = ['expertName'=>$row['expertName'], 'count'=>(int)$row['pending_count']];
+                }
+                echo json_encode(['success'=>true,'summary'=>$summary], JSON_THROW_ON_ERROR);
+                return;
+            }
+            $timing = $this->timingExpressions();
             $scheduleSelect = '';
             if ($includeSchedule) {
-                $scheduledStartExpr = 't.scheduled_start_utc';
-                $scheduledEndExpr = 't.scheduled_end_utc';
+                $scheduledStartExpr = $timing['scheduledStart'];
+                $scheduledEndExpr = $timing['scheduledEnd'];
                 $scheduleSelect = ",
                 {$scheduledStartExpr} AS scheduled_start_time,
                 {$scheduledEndExpr} AS scheduled_end_time";
@@ -216,7 +240,7 @@ class ManagerReportsController {
             } else {
                 $limitClause = $this->paginateClause($params);
             }
-            $durationExpr = TaskDuration::actualMinutesSql('tsm');
+            $durationExpr = $timing['duration'];
             $sql = "SELECT DISTINCT
                 t.id AS task_id,
                 COALESCE(cd.name, 'N/A') AS candidate_name,
@@ -225,8 +249,8 @@ class ManagerReportsController {
                 COALESCE(u.name, feedback_expert.name, 'N/A') AS technical_expert,
                 DATE(t.due_date) AS due_date,
                 {$durationExpr} AS duration,
-                ta.assigned_utc AS assigned_at, IF(t.clock_verified,t.task_start_time,NULL) task_start_time, IF(t.clock_verified,t.task_end_time,NULL) task_end_time,
-                COALESCE(IF(t.clock_verified,t.task_start_time,NULL),t.scheduled_start_utc) AS eastern_source_time,
+                {$timing['assigned']} AS assigned_at, {$timing['start']} task_start_time, {$timing['end']} task_end_time,
+                COALESCE({$timing['start']},{$timing['scheduledStart']}) AS eastern_source_time,
                 COALESCE(tsm.name, 'N/A') AS status_name,
                 COALESCE(tsm.name, 'N/A') AS task_status,
                 COALESCE(assigned_by_user.name, 'N/A') AS assigned_by,
@@ -265,7 +289,8 @@ class ManagerReportsController {
             echo json_encode($response);
         } catch (Throwable $e) {
             http_response_code(500);
-            echo json_encode(['success' => false, 'message' => $e->getMessage()]);
+            error_log('Manager report query failed: '.$e->getMessage());
+            echo json_encode(['success'=>false,'message'=>'Unable to load the report. Please retry.']);
         }
     }
 
@@ -294,6 +319,7 @@ class ManagerReportsController {
 
     public function feedbackForClient(): void {
         try {
+            $timing = $this->timingExpressions();
             $params = [];
             $where = $this->completedTaskWhere();
             $filterWhere = $this->applyFilters($params);
@@ -316,7 +342,7 @@ class ManagerReportsController {
                 t.id AS task_id,
                 COALESCE(cd.name, 'N/A') AS candidate_name,
                 COALESCE(tsm.name, 'N/A') AS task_status,
-                IF(t.clock_verified,t.task_start_time,NULL) AS task_start_time,
+                {$timing['start']} AS task_start_time,
                 CASE
                     WHEN t.due_date IS NULL THEN 'N/A'
                     ELSE DATE_FORMAT(t.due_date, '%d-%m-%Y')
@@ -364,7 +390,8 @@ class ManagerReportsController {
         try {
             $params = [];
             $where = $this->applyFilters($params) . ' AND ta.user_id IS NOT NULL';
-            $durationExpr = TaskDuration::actualMinutesSql('tsm');
+            $timing = $this->timingExpressions();
+            $durationExpr = $timing['duration'];
             $sql = "SELECT
                 ta.user_id AS expert_id,
                 MAX(t.id) AS task_id,
@@ -415,7 +442,8 @@ class ManagerReportsController {
             $toDate = $request['to_date'] ?? null;
             $limit = max(1, min(5000, (int)($request['limit'] ?? 1000)));
 
-            $durationExpr = TaskDuration::actualMinutesSql('tsm');
+            $timing = $this->timingExpressions();
+            $durationExpr = $timing['duration'];
 
             $params = [':expert_id' => $expertId, ':limit' => $limit];
             $where = ["ta.user_id = :expert_id", "ta.is_active = 1"];
@@ -429,7 +457,7 @@ class ManagerReportsController {
                 COALESCE(tt.name, 'N/A') AS task_type,
                 COALESCE(tsm.name, 'N/A') AS task_status,
                 DATE(t.due_date) AS task_date,
-                COALESCE(IF(t.clock_verified,t.task_start_time,NULL),t.scheduled_start_utc) AS eastern_source_time,
+                COALESCE({$timing['start']},{$timing['scheduledStart']}) AS eastern_source_time,
                 {$durationExpr} AS duration,
                 CASE
                     WHEN LOWER(COALESCE(tsm.name, '')) = 'completed' AND tf.id IS NOT NULL THEN 'Submitted'
@@ -466,6 +494,7 @@ class ManagerReportsController {
 
     public function taskDetails(int $id): void {
         try {
+            $timing = $this->timingExpressions();
             $sql = "SELECT
                 t.id AS task_id,
                 COALESCE(cd.name, 'N/A') AS candidate,
@@ -475,9 +504,9 @@ class ManagerReportsController {
                 COALESCE(tsm.name, 'N/A') AS status_name,
                 COALESCE(tsm.name, 'N/A') AS task_status,
                 DATE(t.due_date) AS due_date,
-                IF(t.clock_verified,t.task_start_time,NULL) AS task_start_time,
-                IF(t.clock_verified,t.task_end_time,NULL) AS task_end_time,
-                IF(t.clock_verified,TIMESTAMPDIFF(MINUTE,t.task_start_time,t.task_end_time),NULL) AS duration,
+                {$timing['start']} AS task_start_time,
+                {$timing['end']} AS task_end_time,
+                {$timing['finished']} AS duration,
                 latest_task_comment.comment AS initial_comment,
                 tf.communication,
                 tf.technical,
