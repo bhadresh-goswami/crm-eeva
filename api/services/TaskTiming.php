@@ -3,6 +3,39 @@ final class TaskTiming
 {
     public const ZONE = 'America/New_York';
 
+    public static function columns(PDO $db): array
+    {
+        return array_fill_keys($db->query('SHOW COLUMNS FROM tasks')->fetchAll(PDO::FETCH_COLUMN),true);
+    }
+
+    // Only verified timestamps may be presented as actual Eastern times.
+    public static function reportFields(PDO $db): array
+    {
+        $columns = self::columns($db);
+        $known = isset($columns['clock_verified'],$columns['task_start_time'],$columns['task_end_time']);
+        return [
+            'start'=>$known ? 'IF(t.clock_verified,t.task_start_time,NULL)' : 'NULL',
+            'end'=>$known ? 'IF(t.clock_verified,t.task_end_time,NULL)' : 'NULL',
+            'duration'=>$known ? 'IF(t.clock_verified AND t.task_end_time>=t.task_start_time,TIMESTAMPDIFF(MINUTE,t.task_start_time,t.task_end_time),NULL)' : 'NULL',
+            'scheduled'=>isset($columns['scheduled_start_utc']) ? 't.scheduled_start_utc' : 'NULL',
+            'deadline'=>isset($columns['scheduled_end_utc']) ? 't.scheduled_end_utc' : 'NULL',
+        ];
+    }
+
+    // Never infer a deadline from a legacy wall clock without an explicit source zone.
+    public static function legacyDeadline(string $date, string $start, string $end, string $zone): ?int
+    {
+        if (!$zone || !$date || !$start || !$end || $start === $end) return null;
+        try {
+            $at = self::instant($date,$start,$zone);
+            $day = $end < $start ? $at->modify('+1 day')->format('Y-m-d') : $date;
+            $until = self::instant($day,$end,$zone);
+            return $until > $at ? $until->getTimestamp() : null;
+        } catch (Exception $e) {
+            return null;
+        }
+    }
+
     public static function eastern(?string $utc): ?string
     {
         if (!$utc) return null;

@@ -125,8 +125,11 @@ class ExternalInterviewService {
         ]);
 
         $taskId = (int)$this->conn->lastInsertId();
-        $this->conn->prepare('UPDATE tasks SET scheduled_start_utc=?, timing_version=1 WHERE id=?')
-            ->execute([gmdate('Y-m-d H:i:s',$instant->getTimestamp()),$taskId]);
+        $columns = TaskTiming::columns($this->conn);
+        if (isset($columns['scheduled_start_utc'],$columns['timing_version'])) {
+            $this->conn->prepare('UPDATE tasks SET scheduled_start_utc=?, timing_version=1 WHERE id=?')
+                ->execute([gmdate('Y-m-d H:i:s',$instant->getTimestamp()),$taskId]);
+        }
         $comment = $this->conn->prepare('INSERT INTO task_comments (task_id, user_id, comment) VALUES (?, NULL, ?)');
         $comment->execute([$taskId, 'Interview created through External API.']);
         $this->conn->commit();

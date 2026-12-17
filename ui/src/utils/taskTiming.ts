@@ -29,3 +29,22 @@ export function extraMinutes(start: string, end: string, actual: number) {
   const planned = plannedMinutes(start, end)
   return planned === null || !Number.isFinite(actual) ? null : Math.max(0, actual - planned)
 }
+
+// Deadline variance and elapsed work are independent. Never infer the zone of a
+// legacy schedule from the browser, task title or stored duration.
+const deadlineLabel = new Intl.DateTimeFormat('en-US',{
+  timeZone:'America/New_York',month:'short',day:'numeric',year:'numeric',
+  hour:'numeric',minute:'2-digit',timeZoneName:'short'
+})
+function span(minutes:number) {
+  return [Math.floor(minutes/1440)+'d',Math.floor(minutes/60)%24+'h',minutes%60+'m']
+    .filter(part=>!part.startsWith('0')).join(' ') || '0m'
+}
+export function reminderTiming(end:number, startedSeconds:number|undefined, now:number) {
+  const start=(startedSeconds || 0)*1000
+  if (!(end>0) || !Number.isFinite(new Date(end).getTime()) || start>now) return null
+  const late=Math.floor((now-end)/60000)
+  const label=late<0 ? 'ends in '+span(-late) : late===0 ? 'due now' : span(late)+' past scheduled end'
+  const elapsed=start>0 ? 'Running for '+span(Math.floor((now-start)/60000)) : 'Elapsed time unverified'
+  return {late,timing:'· Scheduled end '+deadlineLabel.format(end)+' ('+label+'). '+elapsed}
+}

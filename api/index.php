@@ -126,7 +126,13 @@ if ($uri === '/reports/timing/correction' && $method === 'POST') {
     require_once __DIR__.'/services/TimingCorrection.php';
     try {
         $input=json_decode(file_get_contents('php://input'),true);
-        $result=(new TimingCorrection((new Database())->connect()))->run($GLOBALS['crm_actor'],is_array($input)?$input:[]);
+        $db=(new Database())->connect();
+        if (!$db->query("SHOW COLUMNS FROM tasks LIKE 'timing_version'")->fetchColumn()) {
+            http_response_code(409);
+            echo json_encode(['error'=>'Timing corrections require the timing migration.']);
+            exit;
+        }
+        $result=(new TimingCorrection($db))->run($GLOBALS['crm_actor'],is_array($input)?$input:[]);
         echo json_encode($result,JSON_THROW_ON_ERROR);
     } catch (InvalidArgumentException $error) {
         http_response_code(422);

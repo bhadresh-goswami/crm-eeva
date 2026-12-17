@@ -50,3 +50,7 @@ $row['clock_verified']=0;
 checkTiming(TaskTiming::describe($row,$now)['quality'],'End before start');
 checkTiming(TaskTiming::describe($row,$now)['actual_seconds'],null);
 echo "Task timing tests passed\n";
+checkTiming(TaskTiming::legacyDeadline('2026-12-16','09:00','09:45',''),null);
+checkTiming(TaskTiming::legacyDeadline('2026-12-16','23:45','00:30','America/New_York'),strtotime('2026-12-17 05:30 UTC'));
+checkTiming(TaskTiming::legacyDeadline('2026-12-16','23:45','00:30','Asia/Kolkata'),strtotime('2026-12-16 19:00 UTC'));
+checkTiming(TaskTiming::legacyDeadline('2026-11-01','00:30','01:30','America/New_York'),null);

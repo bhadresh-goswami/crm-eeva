@@ -39,3 +39,12 @@ On a staging copy, run these checks both before and after migration.
 - Load Feedback For Client with a completed training task and submitted feedback. Verify the row is present even without a verified start.
 - With the default legacy zone, a December 17, 2026 00:30 schedule belongs in the December 16 2 PM Eastern slot. Its UTC equivalent is December 16 19:00. Check 48 slots that day, 46 on March 8 and 50 on November 1.
 - Simulate a failed request on each page. Expect a single inline error, no SQL text, and successful recovery with Retry or Refresh.
+
+## Expert API rollout for the December 17 schema
+
+Deploy the complete Sprint 25 PHP code to the API host, preserving server-specific secrets and database configuration. Build the UI with VITE_API_BASE_URL pointing at the same API. Check that PHP workers are serving the new code before switching the frontend. No schema change is required for expert task lists and dashboard analytics. No cleanup script is part of this rollout.
+
+1. Sign in as an expert. Check the active task list, a filtered task list, and dashboard analytics for successful JSON responses. A missing clock_verified column means historical clock differences are unverified. Recalculation and manual timing corrections require the separate reviewed migration.
+2. For migrated schedules reminders use scheduled_end_utc. On older databases reminders require an explicitly confirmed CRM_LEGACY_SCHEDULE_ZONE. Expert availability estimates alone are insufficient confirmation. Leave the variable unset for mixed or unknown sources. In that case the in-app status requests verification and no timed desktop reminder is sent. The legacy table has no per-row zone. New schedule entries use Eastern wall times, so reconcile older non-Eastern schedules before mixing them with new entries.
+3. Check an overnight task, a late start and a completed task. The scheduled deadline and elapsed work are distinct. Check the running task bar, the manager report, and the feedback flow. Never infer actual time worked from the stored duration alone.
+4. Verify historical schedules and actual timestamps independently before running the separate timing migration. Avoid bulk duration corrections on legacy records.

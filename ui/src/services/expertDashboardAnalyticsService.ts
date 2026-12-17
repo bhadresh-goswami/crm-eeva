@@ -32,6 +32,7 @@ export type DailySummary = {
 export type AnalyticsPayload = {
   cards?: Record<string, DashboardCardMetric>
   daily_working_analytics?: {
+    verified_clock?: boolean
     summary?: DailySummary
     rows?: DailyRow[]
   }
@@ -49,7 +50,7 @@ export type RecalculateExpertDurationResponse = {
 }
 
 export const getExpertDashboardAnalytics = async () => {
-  const response = await apiRequest<ApiResponse<AnalyticsPayload>>('/expert/dashboard-analytics')
+  const response = await apiRequest<ApiResponse<AnalyticsPayload>>('/expert/dashboard-analytics', {suppressErrorToast:true})
   return response
 }
 

@@ -104,7 +104,9 @@ const ExpertTaskTable = ({ tasks, loading, error, emptyText, currentUserId, onTa
   }
 
   useEffect(() => {
-    void refreshActiveTaskState()
+    if (!tasks.length) return
+    const initial = window.setTimeout(() => void refreshActiveTaskState(), 0)
+    return () => window.clearTimeout(initial)
   }, [tasks])
 
   useEffect(() => {

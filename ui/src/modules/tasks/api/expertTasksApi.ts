@@ -4,6 +4,7 @@ export const RUNNING_TASK_CHANGED_EVENT = 'expert-running-task-changed'
 
 export type ExpertTaskItem = {
   end_epoch?: number
+  started_epoch?: number
   task_id: number
   candidate_name: string
   company_name: string
@@ -39,6 +40,7 @@ const asTask = (item: Record<string, unknown>): ExpertTaskItem => ({
   title: String(item.title ?? '').trim(),
   description: String(item.description ?? '').trim(),
   end_epoch: Number(item.end_epoch || 0),
+  started_epoch: Number(item.started_epoch || 0),
   due_date: String(item.due_date ?? '').trim(),
   start_time: String(item.start_time ?? '').trim(),
   end_time: String(item.end_time ?? '').trim(),
@@ -80,6 +82,7 @@ export const getExpertTasks = async ({
   toDate,
   taskTypeId,
   feedbackOnly,
+  silent = false,
 }: {
   activeOnly?: boolean
   status?: string
@@ -87,6 +90,7 @@ export const getExpertTasks = async ({
   toDate?: string
   taskTypeId?: number
   feedbackOnly?: boolean
+  silent?: boolean
 } = {}) => {
   const params = new URLSearchParams()
   if (activeOnly) params.set('active_only', '1')
@@ -96,7 +100,8 @@ export const getExpertTasks = async ({
   if (taskTypeId && taskTypeId > 0) params.set('task_type_id', String(taskTypeId))
   if (feedbackOnly) params.set('feedback_only', '1')
   const endpoint = params.toString() ? `/expert/tasks?${params.toString()}` : '/expert/tasks'
-  const response = await apiRequest<{ data?: unknown[] }>(endpoint)
+  const response = await apiRequest<{ data?: unknown[] }>(endpoint,{suppressErrorToast:activeOnly || silent})
+  if (!Array.isArray(response?.data)) throw new Error("Invalid task response")
   const list = Array.isArray(response?.data) ? response.data : []
 
   return list
@@ -105,7 +110,7 @@ export const getExpertTasks = async ({
 }
 
 export const checkExpertActiveTask = async () => {
-  const response = await apiRequest<{ has_active_task?: boolean; active_task_id?: number | null }>('/expert/tasks/active-check')
+  const response = await apiRequest<{ has_active_task?: boolean; active_task_id?: number | null }>('/expert/tasks/active-check',{suppressErrorToast:true})
   return {
     hasActiveTask: Boolean(response?.has_active_task),
     activeTaskId: Number(response?.active_task_id ?? 0) || null,

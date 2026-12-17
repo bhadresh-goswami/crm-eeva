@@ -4,7 +4,7 @@ import { useNavigate } from 'react-router-dom'
 import { useAuth } from '../../context/AuthContext'
 import { getTaskReport, type TaskRecord } from '../../modules/tasks/api/tasksApi'
 import type { ExpertTaskItem } from '../../modules/tasks/api/expertTasksApi'
-import { scheduledEnd, reminderStage } from '../../utils/taskTiming'
+import { reminderStage, reminderTiming } from '../../utils/taskTiming'
 
 function desktop(body: string, tag: string, open: () => void) {
   const alert = new Notification('CRM task reminder', { body, tag })
@@ -40,12 +40,12 @@ export function TestButton() {
   </div>
 }
 
-type Reminder = { id: number; end: number; start: string; name?: string }
+type Reminder = { id: number; end: number; started?: number; start: string; name?: string }
 
 function fromReport(task: TaskRecord): Reminder[] {
-  const end = Number(task.end_epoch)*1000 || scheduledEnd(task.due_date, task.time_start, task.time_end)
-  if (!end || task.task_end_time) return []
-  return [{ id: task.id, end, start: task.task_start_time ?? '', name: task.assigned_to_name }]
+  const end = Number(task.end_epoch)*1000
+  if (task.task_end_time) return []
+  return [{ id: task.id, end, started: task.started_epoch, start: task.task_start_time ?? '', name: task.assigned_to_name }]
 }
 
 function Alerts({ tasks, team }: { tasks: Reminder[]; team: boolean }) {
@@ -55,14 +55,16 @@ function Alerts({ tasks, team }: { tasks: Reminder[]; team: boolean }) {
   const [snooze, setSnooze] = useState<Record<string, number>>({})
   const now = Date.now()
   const alerts = tasks.flatMap(task => {
-    const late = Math.floor((now - task.end) / 60000)
+    const info = reminderTiming(task.end,task.started,now)
+    if (!info) return []
+    const {late,timing} = info
     const stage = reminderStage(user?.role ?? '', late)
     const key = ['crm-reminder', user?.id, task.id, task.start, task.end].join(':')
     if (stage === null || snooze[key] > now) return []
-    const timing = late < 0 ? `ends in ${-late} min` : late === 0 ? 'has reached its scheduled end' : `is ${late} min overdue`
     const body = `TAS-${task.id}${task.name ? ' · ' + task.name : ''} ${timing}. ${team ? 'Check with the expert.' : 'Complete it when finished.'}`
     return [{ id: task.id, key, body, tag: key + ':' + stage + ':' + (snooze[key] ?? 0) }]
   })
+  const unknown = tasks.filter(task=>!reminderTiming(task.end,task.started,now))
   const route = team ? '/reports/tasks' : '/tasks'
   useEffect(() => {
     if (!('Notification' in window) || Notification.permission !== 'granted') return
@@ -77,6 +79,9 @@ function Alerts({ tasks, team }: { tasks: Reminder[]; team: boolean }) {
     }
   }, [alerts, navigate, route])
   return <>
+    {unknown.length>0 && <div className="alert alert-info" role="status">
+      {unknown.map(task=>'TAS-'+task.id).join(', ')} · In progress. Schedule timing needs verification. No overdue estimate.
+    </div>}
     {alerts.map(({ id, key, body }) => <div key={key} className="alert alert-warning mt-2 d-flex gap-2 align-items-center flex-wrap" role="alert">
       <strong>{body}</strong>
       <button className="btn btn-primary btn-sm" onClick={() => { if (!team) request(id); navigate(route) }}>{team ? 'Review tasks' : 'Complete task'}</button>
@@ -86,8 +91,8 @@ function Alerts({ tasks, team }: { tasks: Reminder[]; team: boolean }) {
 }
 
 export function ExpertReminders({ task }: { task: ExpertTaskItem | null }) {
-  const end = Number(task?.end_epoch)*1000 || task && scheduledEnd(task.due_date, task.start_time, task.end_time)
-  const tasks = task && end && !task.task_end_time ? [{ id: task.task_id, end, start: task.task_start_time }] : []
+  const end = Number(task?.end_epoch)*1000
+  const tasks = task && !task.task_end_time ? [{ id: task.task_id, end, started: task.started_epoch, start: task.task_start_time }] : []
   return <Alerts tasks={tasks} team={false} />
 }
 

@@ -28,6 +28,7 @@ export type TaskRecord = {
   resume_url: string
   can_assign: boolean
   end_epoch?: number
+  started_epoch?: number
   assigned_at?: string
   assigned_by_id?: string
   assigned_by_name?: string
@@ -228,6 +229,7 @@ const normalizeTask = (raw: UnknownMap): TaskRecord => ({
   title: String(raw.title ?? raw.task_title ?? '').trim(),
   description: String(raw.description ?? raw.task_description ?? raw.desc ?? '').trim(),
   end_epoch: Number(raw.end_epoch || 0),
+  started_epoch: Number(raw.started_epoch || 0),
   due_date: String(raw.due_date ?? raw.date ?? raw.created_at ?? '').trim(),
   time_start: String(raw.time_start ?? raw.task_start_time ?? raw.start_time ?? raw.startTime ?? raw.from_time ?? raw.time_from ?? '').trim(),
   time_end: String(raw.time_end ?? raw.task_end_time ?? raw.end_time ?? raw.endTime ?? raw.to_time ?? raw.time_to ?? '').trim(),

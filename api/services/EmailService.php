@@ -575,10 +575,15 @@ class EmailService
 
     private static function fetchDailyReportTasks(PDO $conn, int $userId, string $date): array
     {
+        $times = TaskTiming::reportFields($conn);
+        $group = $times['start']==='NULL' ? '' : ',t.task_start_time,t.task_end_time,t.clock_verified';
+        foreach (['scheduled','deadline'] as $field) {
+            if ($times[$field] !== 'NULL') $group .= ','.$times[$field];
+        }
         $stmt = $conn->prepare("
             SELECT t.id, t.title, COALESCE(c.name, '') AS candidate_name, COALESCE(tt.name, 'Unspecified') AS task_type,
-                   COALESCE(ts.name, 'Pending') AS status_name, t.scheduled_start_utc start_time, t.scheduled_end_utc end_time,
-                   IF(t.clock_verified,t.task_start_time,NULL) task_start_time, IF(t.clock_verified,t.task_end_time,NULL) task_end_time,
+                   COALESCE(ts.name, 'Pending') AS status_name, {$times['scheduled']} start_time, {$times['deadline']} end_time,
+                   {$times['start']} task_start_time, {$times['end']} task_end_time,
                    MAX(tf.id) AS feedback_id
             FROM tasks t
             INNER JOIN task_assignments ta ON ta.task_id = t.id AND ta.user_id = ? AND ta.id=(SELECT a.id FROM task_assignments a WHERE a.task_id=t.id ORDER BY a.is_active DESC,a.id DESC LIMIT 1)
@@ -587,8 +592,8 @@ class EmailService
             LEFT JOIN candidates c ON c.id = t.candidate_id
             LEFT JOIN task_feedback tf ON tf.task_id = t.id
             WHERE DATE(t.due_date) = ?
-            GROUP BY t.id, t.title, c.name, tt.name, ts.name,t.scheduled_start_utc,t.scheduled_end_utc,t.task_start_time,t.task_end_time,t.clock_verified
-            ORDER BY t.scheduled_start_utc, t.id
+            GROUP BY t.id, t.title, c.name, tt.name, ts.name{$group}
+            ORDER BY start_time, t.id
         ");
         $stmt->execute([$userId, $date]);
         return $stmt->fetchAll(PDO::FETCH_ASSOC);

@@ -63,6 +63,9 @@ const shouldAttachAuthHeader = (path: string, headers: Headers) => {
 const readErrorMessage = async (response: Response) => {
   const rawBody = await response.text()
 
+  if (/SQLSTATE|PDOException|Fatal error:|Stack trace:/i.test(rawBody)) {
+    return 'Server error. Please retry or contact your administrator.'
+  }
   if (!rawBody) {
     return `Request failed with status ${response.status}`
   }

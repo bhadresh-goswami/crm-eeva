@@ -1,4 +1,5 @@
 <?php
+require_once __DIR__.'/TaskTiming.php';
 
 require_once dirname(__DIR__) . "/config/database.php";
 
@@ -130,6 +131,9 @@ class ExpertDashboardAnalyticsService {
     }
 
     public function recalculateCompletedTaskDurations(int $userId): array {
+        if (!isset(TaskTiming::columns($this->conn)['clock_verified'])) {
+            throw new DomainException('Recalculation requires verified clocks.');
+        }
         $eligibleWhere = "ta.user_id = :logged_in_expert_id
             AND LOWER(ts.name) = 'completed'
             AND (
@@ -200,6 +204,8 @@ class ExpertDashboardAnalyticsService {
     }
 
     private function getDailyWorkingAnalytics(int $userId): array {
+        $verified = isset(TaskTiming::columns($this->conn)['clock_verified']);
+        $verificationFilter = $verified ? 'AND t.clock_verified=1' : '';
         $renames = require dirname(__DIR__) . '/config/task_type_renames.php';
         $legacyNames = [];
         foreach ($renames as $id => [$oldName]) {
@@ -258,8 +264,8 @@ class ExpertDashboardAnalyticsService {
             WHERE
                 ta.user_id = :logged_in_expert_id
                 AND LOWER(ts.name) = 'completed'
-                AND t.clock_verified=1 AND t.task_start_time IS NOT NULL
-                AND t.task_end_time IS NOT NULL
+                {$verificationFilter} AND t.task_start_time IS NOT NULL
+                AND t.task_end_time >= t.task_start_time
                 AND t.task_start_time >= '$since' AND t.task_start_time < '$until'
             GROUP BY
                 work_date
@@ -305,6 +311,7 @@ class ExpertDashboardAnalyticsService {
         $avgProductivity = $daysCount > 0 ? round(array_sum(array_column($mappedRows, 'productivity')) / $daysCount, 2) : 0;
 
         return [
+            'verified_clock' => $verified,
             'summary' => [
                 'average_minutes' => $averageMinutes,
                 'total_minutes' => (int)$totalMinutes,

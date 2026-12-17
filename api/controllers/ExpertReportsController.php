@@ -14,7 +14,8 @@ class ExpertReportsController {
             if (!$parsed || ($date !== '' && $parsed->format('Y-m-d') !== $date)) { throw new InvalidArgumentException('report_date must use YYYY-MM-DD format'); }
             $date = $parsed->format('Y-m-d');
             $conn = (new Database())->connect();
-            $stmt = $conn->prepare("SELECT t.id, t.title, t.description, DATE(t.due_date) task_date, COALESCE(c.name,'') candidate_name, COALESCE(tt.name,'Unspecified') task_type, COALESCE(ts.name,'Pending') status_name, t.scheduled_start_utc start_time,t.scheduled_end_utc end_time,IF(t.clock_verified,t.task_start_time,NULL) task_start_time,IF(t.clock_verified,t.task_end_time,NULL) task_end_time, tf.id feedback_id, COALESCE(tf.area_of_improvements,'') feedback, COALESCE(tf.overall,0) feedback_score FROM tasks t LEFT JOIN candidates c ON c.id=t.candidate_id LEFT JOIN task_types tt ON tt.id=t.task_type_id LEFT JOIN task_status_master ts ON ts.id=t.status_id LEFT JOIN task_feedback tf ON tf.id=(SELECT MAX(feedback.id) FROM task_feedback feedback WHERE feedback.task_id=t.id) WHERE EXISTS (SELECT 1 FROM task_assignments ta WHERE ta.task_id=t.id AND ta.user_id=? AND ta.id=(SELECT a.id FROM task_assignments a WHERE a.task_id=t.id ORDER BY a.is_active DESC,a.id DESC LIMIT 1)) AND DATE(t.due_date)=? ORDER BY t.start_time,t.id");
+            $times = TaskTiming::reportFields($conn);
+            $stmt = $conn->prepare("SELECT t.id, t.title, t.description, DATE(t.due_date) task_date, COALESCE(c.name,'') candidate_name, COALESCE(tt.name,'Unspecified') task_type, COALESCE(ts.name,'Pending') status_name, {$times['scheduled']} start_time,{$times['deadline']} end_time,{$times['start']} task_start_time,{$times['end']} task_end_time, tf.id feedback_id, COALESCE(tf.area_of_improvements,'') feedback, COALESCE(tf.overall,0) feedback_score FROM tasks t LEFT JOIN candidates c ON c.id=t.candidate_id LEFT JOIN task_types tt ON tt.id=t.task_type_id LEFT JOIN task_status_master ts ON ts.id=t.status_id LEFT JOIN task_feedback tf ON tf.id=(SELECT MAX(feedback.id) FROM task_feedback feedback WHERE feedback.task_id=t.id) WHERE EXISTS (SELECT 1 FROM task_assignments ta WHERE ta.task_id=t.id AND ta.user_id=? AND ta.id=(SELECT a.id FROM task_assignments a WHERE a.task_id=t.id ORDER BY a.is_active DESC,a.id DESC LIMIT 1)) AND DATE(t.due_date)=? ORDER BY t.start_time,t.id");
             $stmt->execute([$userId, $date]); $tasks = $stmt->fetchAll(PDO::FETCH_ASSOC);
             $summary = ['assigned'=>count($tasks),'completed'=>0,'pending'=>0,'cancelled'=>0,'scheduled_minutes'=>0,'actual_minutes'=>0,'pending_feedback'=>0]; $types=[]; $positive=[]; $negative=[]; $eligible=0; $successful=0;
             foreach ($tasks as &$task) {
@@ -32,7 +33,7 @@ class ExpertReportsController {
                 $feedback=trim(strip_tags((string)$task['feedback'])); if($feedback!=='') { $item=['text'=>$feedback,'task_type'=>$type,'candidate_name'=>$task['candidate_name']]; if((float)$task['feedback_score']>=3.5)$positive[]=$item; else $negative[]=$item; }
             } unset($task); ksort($types);
             $feedbackEligibleSql = FeedbackEligibility::sql('tt.name', 'ts.name');
-            $pendingStmt = $conn->prepare("SELECT t.id task_id, DATE(t.due_date) task_date, COALESCE(c.name,'') candidate_name, COALESCE(tt.name,'Unspecified') task_type, IF(t.clock_verified,t.task_end_time,NULL) completed_at FROM tasks t LEFT JOIN candidates c ON c.id=t.candidate_id LEFT JOIN task_types tt ON tt.id=t.task_type_id LEFT JOIN task_status_master ts ON ts.id=t.status_id LEFT JOIN task_feedback tf ON tf.id=(SELECT MAX(feedback.id) FROM task_feedback feedback WHERE feedback.task_id=t.id) WHERE EXISTS (SELECT 1 FROM task_assignments ta WHERE ta.task_id=t.id AND ta.user_id=? AND ta.id=(SELECT a.id FROM task_assignments a WHERE a.task_id=t.id ORDER BY a.is_active DESC,a.id DESC LIMIT 1)) AND DATE(t.due_date)<=? AND tf.id IS NULL AND ({$feedbackEligibleSql}) ORDER BY t.due_date DESC,t.id DESC");
+            $pendingStmt = $conn->prepare("SELECT t.id task_id, DATE(t.due_date) task_date, COALESCE(c.name,'') candidate_name, COALESCE(tt.name,'Unspecified') task_type, {$times['end']} completed_at FROM tasks t LEFT JOIN candidates c ON c.id=t.candidate_id LEFT JOIN task_types tt ON tt.id=t.task_type_id LEFT JOIN task_status_master ts ON ts.id=t.status_id LEFT JOIN task_feedback tf ON tf.id=(SELECT MAX(feedback.id) FROM task_feedback feedback WHERE feedback.task_id=t.id) WHERE EXISTS (SELECT 1 FROM task_assignments ta WHERE ta.task_id=t.id AND ta.user_id=? AND ta.id=(SELECT a.id FROM task_assignments a WHERE a.task_id=t.id ORDER BY a.is_active DESC,a.id DESC LIMIT 1)) AND DATE(t.due_date)<=? AND tf.id IS NULL AND ({$feedbackEligibleSql}) ORDER BY t.due_date DESC,t.id DESC");
             $pendingStmt->execute([$userId,$date]); $pendingFeedback=$pendingStmt->fetchAll(PDO::FETCH_ASSOC);
             foreach ($pendingFeedback as &$pendingRow) $pendingRow['completed_at']=TaskTiming::eastern($pendingRow['completed_at']);
             unset($pendingRow);
@@ -146,6 +147,7 @@ class ExpertReportsController {
             $pages = max(1, (int)ceil($total / $limit));
             $limitClause = $feedbackGroup === 'pending' ? '' : "LIMIT {$limit} OFFSET {$offset}";
 
+            $times = TaskTiming::reportFields($conn);
             $listSql = "
                 SELECT
                     t.id AS task_id,
@@ -156,8 +158,8 @@ class ExpertReportsController {
                     COALESCE(ts.name, '') AS status_name,
                     COALESCE(t.start_time, '') AS start_time,
                     COALESCE(t.end_time, '') AS end_time,
-                    IF(t.clock_verified,TIMESTAMPDIFF(MINUTE,t.task_start_time,t.task_end_time),NULL) AS duration,
-                    t.scheduled_start_utc,t.scheduled_end_utc,
+                    {$times['duration']} AS duration,
+                    {$times['scheduled']} scheduled_start_utc,{$times['deadline']} scheduled_end_utc,
                     CASE
                         WHEN tf.id IS NOT NULL THEN 'Submitted'
                         WHEN {$eligibleSql} THEN 'Pending'

@@ -7,7 +7,7 @@ import './CurrentRunningTaskBar.css'
 
 const CurrentRunningTaskBar = () => {
   const navigate = useNavigate()
-  const runningTask = useCurrentRunningTask()
+  const {runningTask,state} = useCurrentRunningTask()
   const [now, setNow] = useState(Date.now)
   const startAt = useMemo(() => getTaskStartTime(runningTask), [runningTask])
 
@@ -18,6 +18,9 @@ const CurrentRunningTaskBar = () => {
     return () => window.clearInterval(clock)
   }, [runningTask])
 
+  if (state !== 'ready') return <section className="running-task-bar" role="status">
+    {state==='loading'?'Checking running tasks…':'Running task status unavailable. Retrying automatically.'}
+  </section>
   if (!runningTask) {
     return <section className="running-task-bar running-task-bar--empty" aria-label="Current running task"><ExpertReminders task={null} /><span aria-hidden="true">•</span><span>No task currently running</span></section>
   }
@@ -31,7 +34,7 @@ const CurrentRunningTaskBar = () => {
     ['Task', runningTask.task_type || '—'],
     ['Started (ET)', startAt ? formatEastern(new Date(startAt)) : '—'],
     ['Duration', scheduledMinutes ? `${scheduledMinutes} min` : '—'],
-    ['Elapsed', `${elapsedMinutes} min`],
+    ['Elapsed', startAt ? `${elapsedMinutes} min` : 'Unverified'],
     ['Status', runningTask.status_name || 'In Progress'],
   ]
 

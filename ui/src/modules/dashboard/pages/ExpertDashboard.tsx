@@ -33,6 +33,7 @@ const ExpertDashboard = () => {
 
   const [tasks, setTasks] = useState<ExpertTaskItem[]>([])
   const [loading, setLoading] = useState(true)
+  const [analyticsFailed,setAnalyticsFailed] = useState(false)
   const [analyticsLoading, setAnalyticsLoading] = useState(true)
   const [recalculatingDuration, setRecalculatingDuration] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -72,15 +73,11 @@ const ExpertDashboard = () => {
           params.toDate = toDate
         }
 
-        const result = await getExpertTasks(params)
+        const result = await getExpertTasks({...params,silent:true})
 
         setTasks(result)
-      } catch (loadError) {
-        setError(
-          loadError instanceof Error
-            ? loadError.message
-            : 'Unable to fetch tasks.',
-        )
+      } catch {
+        setError('Task refresh failed. Please retry.')
       } finally {
         if (!silent) {
           setLoading(false)
@@ -98,9 +95,11 @@ const ExpertDashboard = () => {
     try {
       const response = await getExpertDashboardAnalytics()
 
-      setAnalytics(response?.data ?? emptyAnalytics)
+      if (!response?.data?.cards || !response.data.daily_working_analytics) throw new Error('Invalid analytics')
+      setAnalytics(response.data)
+      setAnalyticsFailed(false)
     } catch {
-      setAnalytics(emptyAnalytics)
+      setAnalyticsFailed(true)
     } finally {
       if (!silent) {
         setAnalyticsLoading(false)
@@ -159,9 +158,10 @@ Skipped: ${result.skipped} tasks`,
       ])
     }
 
-    void load()
+    const initial = window.setTimeout(() => void load(),0)
 
     return () => {
+      window.clearTimeout(initial)
       mounted = false
     }
   }, [dateRangeFilter, loadAnalytics, loadTasks])
@@ -174,6 +174,7 @@ Skipped: ${result.skipped} tasks`,
    */
   useEffect(() => {
     const refresh = window.setInterval(() => {
+      if (document.hidden) return
       void Promise.all([
         loadTasks(dateRangeFilter, true),
         loadAnalytics(true),
@@ -196,6 +197,9 @@ Skipped: ${result.skipped} tasks`,
         compact
       />
 
+      {analyticsFailed ? <div role="alert" className="alert alert-warning">
+        Dashboard analytics are unavailable. <button className="btn btn-link" onClick={()=>void loadAnalytics()}>Retry</button>
+      </div> : <>
       <div className="expert-dashboard__kpis section">
         <StatCard
           compact
@@ -285,6 +289,8 @@ Skipped: ${result.skipped} tasks`,
 
       <div className="row g-3 section">
         <div className="col-12">
+          {analytics.daily_working_analytics?.verified_clock===false &&
+            <p role="status">Working hours use recorded start and end times. Historical timestamps are unverified. Recalculation is disabled.</p>}
           <DailyWorkingAnalyticsTable
             data={
               analytics.daily_working_analytics ??
@@ -292,7 +298,7 @@ Skipped: ${result.skipped} tasks`,
             }
             loading={analyticsLoading}
             onRecalculateDuration={
-              handleRecalculateDuration
+              analytics.daily_working_analytics?.verified_clock === false ? undefined : handleRecalculateDuration
             }
             recalculatingDuration={
               recalculatingDuration
@@ -301,6 +307,7 @@ Skipped: ${result.skipped} tasks`,
         </div>
       </div>
 
+      </>}
       <ExpertTaskTable
         tasks={tasks}
         loading={loading}

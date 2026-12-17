@@ -1,4 +1,5 @@
 <?php
+require_once __DIR__.'/../services/TaskTiming.php';
 
 require_once dirname(__DIR__) . "/config/database.php";
 require_once dirname(__DIR__) . "/services/LoggerService.php";
@@ -33,14 +34,17 @@ class FeedbackController {
             return;
         }
 
+        $columns = TaskTiming::columns($conn);
+        $actor = isset($columns['completed_by'],$columns['completion_source']) ? "completed_by=@crm_actor, completion_source='Feedback'," : '';
+        $verified = isset($columns['clock_verified']) ? 'clock_verified=1 AND' : '';
         $completionTime = trim((string)$completedAt) !== '' ? $completedAt : null;
         $updateStmt = $conn->prepare("
             UPDATE tasks
             SET status_id = ?,
                 task_end_time = COALESCE(task_end_time, COALESCE(?, UTC_TIMESTAMP())),
-                completed_by=@crm_actor, completion_source='Feedback',
+                {$actor}
                 duration = CASE
-                    WHEN clock_verified=1 AND task_start_time IS NOT NULL THEN GREATEST(TIMESTAMPDIFF(MINUTE, task_start_time, COALESCE(task_end_time, COALESCE(?, NOW()))), 0)
+                    WHEN {$verified} task_start_time IS NOT NULL THEN GREATEST(TIMESTAMPDIFF(MINUTE, task_start_time, COALESCE(task_end_time, COALESCE(?, NOW()))), 0)
                     ELSE NULL
                 END
             WHERE id = ?

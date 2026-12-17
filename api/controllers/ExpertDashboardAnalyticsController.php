@@ -83,6 +83,9 @@ class ExpertDashboardAnalyticsController {
                 'updated' => (int)($result['updated'] ?? 0),
                 'skipped' => (int)($result['skipped'] ?? 0),
             ]);
+        } catch (DomainException $e) {
+            http_response_code(409);
+            echo json_encode(['success'=>false,'message'=>$e->getMessage()]);
         } catch (Throwable $e) {
             LoggerService::logError('ExpertDashboardAnalyticsController::recalculateDurations failed', [
                 'error' => $e->getMessage(),

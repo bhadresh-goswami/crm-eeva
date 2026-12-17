@@ -158,12 +158,13 @@ function Activity({ summary, admin }: {summary:boolean; admin:boolean}) {
         <thead><tr><th>ID</th><th>Task</th><th>Due date</th><th>Candidate</th><th>Client</th><th>Assigned by</th><th>Assigned to</th><th>Status</th><th>Stored minutes</th><th>Clock difference (hh:mm:ss)</th><th>Comparison</th></tr></thead>
         <tbody>{matches.slice(index*20,index*20+20).map(row=>{
           const {seconds,check}=compareClock(row)
+          const running = ['active','in progress','running'].includes((row.status||'').toLowerCase().replace('_',' ')) && !row.task_end_time
           return <tr key={row.id}>
             <td>{row.id}</td><td>{row.title||'—'}</td><td>{row.due_date||'—'}</td>
             <td>{row.candidate_name||'—'}</td><td>{row.company_name||'—'}</td>
             <td>{row.assigned_by||'—'}</td><td>{row.assigned_to_name||'—'}</td><td>{row.status}</td>
-            <td>{row.duration??'—'}</td><td>{duration(seconds)}</td>
-            <td className={check==='Duration mismatch'?'text-danger fw-bold':''}>{check}</td>
+            <td>{row.duration??'—'}</td><td>{running?'In progress':duration(seconds)}</td>
+            <td className={check==='Duration mismatch'?'text-danger fw-bold':''}>{running?'Awaiting completion':check}</td>
           </tr>
         })}</tbody>
       </table></div>

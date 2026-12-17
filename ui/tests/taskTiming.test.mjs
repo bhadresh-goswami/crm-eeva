@@ -31,3 +31,18 @@ test('Eastern reminders handle summer offset and daylight saving changes', () =>
   assert.equal(scheduledEnd('2026-03-08', '01:30', '02:30'), null)
   assert.equal(scheduledEnd('2026-11-01', '00:30', '01:30'), null)
 })
+
+import { reminderTiming } from '../src/utils/taskTiming.ts'
+test('no overdue estimate from an unknown schedule or a future start',()=>{
+  assert.equal(reminderTiming(0,10,20000),null)
+  assert.equal(reminderTiming(NaN,10,20000),null)
+  assert.equal(reminderTiming(1000,30,20000),null)
+})
+test('late starts show actual elapsed separately from deadline variance',()=>{
+  const end=Date.parse('2026-12-16T16:00:00Z')
+  const now=end+812*60000
+  const {timing}=reminderTiming(end,(now-5*60000)/1000,now)
+  assert.match(timing,/13h 32m past scheduled end/)
+  assert.match(timing,/Running for 5m/)
+  assert.match(timing,/11:00 AM EST/)
+})
