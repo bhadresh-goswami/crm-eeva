@@ -502,6 +502,11 @@ elseif ($uri === "/manager/reports/feedback-pending" && $method === "GET") {
     authorize($user,['admin','manager']);
     (new ManagerReportsController())->feedbackPending();
 }
+elseif ($uri === "/tasks/final-outcome" && in_array($method,['GET','POST'],true)) {
+    authorize($user,['manager','coordinator']);
+    $input=$method==='POST' ? json_decode(file_get_contents('php://input'),true) : $_GET;
+    (new ManagerReportsController())->finalOutcome($user,is_array($input)?$input:null);
+}
 elseif ($uri === "/manager/reports/tech-vs-tasks" && $method === "GET") {
     authorize($user,['admin','manager']);
     (new ManagerReportsController())->techVsTasks();

@@ -1,3 +1,4 @@
+import FinalOutcome from '../components/FinalOutcome'
 import { easternDate } from '../../../utils/timezone'
 import { parseEastern, easternTime } from '../../../utils/timezone'
 import { taskTypeLabel } from '../../../utils/taskTypeLabels'
@@ -961,7 +962,9 @@ const TasksPage = () => {
                       </td>
 
                       <td>{(currentPage - 1) * rowsPerPage + index + 1}</td>
-                      <td><button className="task-id-link" onClick={() => openDetails(task)}>TAS-{task.id}</button></td>
+                      <td><button className="task-id-link" onClick={() => openDetails(task)}>TAS-{task.id}</button>
+                        {task.status==='completed' && <div><FinalOutcome taskId={Number(task.id)}/></div>}
+                      </td>
                       <td>{task.candidate || '—'}</td>
                       <td>{task.client || '—'}</td>
                       <td>{(() => {

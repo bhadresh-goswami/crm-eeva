@@ -430,22 +430,97 @@ class ManagerReportsController {
         }
     }
 
-    private const TECH_GROUPS = [
-        'completed'=>"LOWER(tsm.name)='completed'",
-        'success'=>"t.status_id = 8",
-        'rejected'=>"(t.status_id IN (5,6) OR LOWER(COALESCE(tsm.name,'')) IN ('rejected','cancelled','failed','no show','no-show'))"
+    private const FAILURE_REASONS = [
+        'Client rejection','Technical expert issue','Interview rejection','Task rejection','Other rejection'
     ];
+
+    public function finalOutcome(array $user, ?array $input): void {
+        $write=$_SERVER['REQUEST_METHOD']==='POST';
+        $id=(int)($input['task_id'] ?? 0);
+        $role=$user['role'] ?? '';
+        if (!$id || empty($user['id']) || !in_array($role,['manager','coordinator'],true)) {
+            http_response_code(403);
+            echo json_encode(['message'=>'Access denied']);
+            return;
+        }
+        $db=$this->conn;
+        try {
+            if (!$this->tableExists('task_final_outcomes')) {
+                http_response_code(503);
+                echo json_encode(['message'=>'Install task_final_outcomes.sql before recording final outcomes.']);
+                return;
+            }
+            if ($write) $db->beginTransaction();
+            $task=$db->prepare("SELECT LOWER(TRIM(s.name)) FROM tasks t JOIN task_status_master s ON s.id=t.status_id
+                WHERE t.id=?".($write?' FOR UPDATE':''));
+            $task->execute([$id]);
+            if ($task->fetchColumn()!=='completed') {
+                throw new DomainException('Only completed tasks can receive a final outcome.',422);
+            }
+            $history=$db->prepare("SELECT o.id,o.outcome,o.reason,o.final_comment,o.actor_role,u.name AS author,o.recorded_utc
+                FROM task_final_outcomes o LEFT JOIN users u ON u.id=o.actor_id WHERE o.task_id=? ORDER BY o.id DESC");
+            $history->execute([$id]);
+            $rows=$history->fetchAll(PDO::FETCH_ASSOC);
+            if ($write) {
+                $outcome=$input['outcome'] ?? '';
+                $reason=$outcome==='failed' ? ($input['reason'] ?? '') : null;
+                $comment=is_string($input['comment'] ?? null) ? trim($input['comment']) : '';
+                if (!in_array($outcome,['success','failed'],true) ||
+                    ($outcome==='failed' && !in_array($reason,self::FAILURE_REASONS,true)) ||
+                    !preg_match('/\S/u',$comment) || mb_strlen($comment)>2000) {
+                    throw new DomainException('Choose a valid outcome and failure reason and enter a final comment (up to 2,000 characters).',422);
+                }
+                if ((int)($input['previous_id'] ?? -1)!==(int)($rows[0]['id'] ?? 0)) {
+                    throw new DomainException('Another reviewer saved a decision. Reopen the task to review it first.',409);
+                }
+                $db->prepare("INSERT INTO task_final_outcomes(task_id,outcome,reason,final_comment,actor_id,actor_role,recorded_utc)
+                    VALUES(?,?,?,?,?,?,UTC_TIMESTAMP())")->execute([$id,$outcome,$reason,$comment,$user['id'],$role]);
+                $db->commit();
+                echo json_encode(['success'=>true]);
+                return;
+            }
+            foreach ($rows as &$row) $row['at']=TaskTiming::eastern($row['recorded_utc']);
+            echo json_encode(['history'=>$rows,'reasons'=>self::FAILURE_REASONS],JSON_THROW_ON_ERROR);
+        } catch (Throwable $e) {
+            if ($db->inTransaction()) $db->rollBack();
+            $known=$e instanceof DomainException;
+            if (!$known) error_log(__METHOD__.': '.$e->getMessage());
+            http_response_code($known?$e->getCode():500);
+            echo json_encode(['message'=>$known?$e->getMessage():'Unable to process the final outcome.']);
+        }
+    }
+
+    // Completion measures work. The latest review determines its business result.
+    private function techGroups(): array {
+        $installed=$this->tableExists('task_final_outcomes');
+        $join=$installed ? " LEFT JOIN task_final_outcomes decision ON decision.id=(
+            SELECT o.id FROM task_final_outcomes o WHERE o.task_id=t.id ORDER BY o.id DESC LIMIT 1)
+            LEFT JOIN users reviewer ON reviewer.id=decision.actor_id " : '';
+        $fields=$installed ? "decision.outcome,decision.reason,decision.final_comment,decision.actor_role,
+            reviewer.name AS author,decision.recorded_utc," : '';
+        $status="LOWER(TRIM(REPLACE(REPLACE(tsm.name,'-',' '),'_',' ')))";
+        $completed="$status='completed'";
+        $result=$installed?'decision.outcome':'NULL';
+        return [$join,$fields,[
+            'completed'=>$completed,
+            'success'=>"($status IN ('success','successful') OR ($completed AND $result='success'))",
+            'failed'=>"($status IN ('failed','rejected') OR ($completed AND $result='failed'))",
+            'other'=>"$status IN ('cancelled','canceled','no show','noshow','rescheduled')"
+        ]];
+    }
 
     public function techVsTasks(): void {
         try {
             $params = [];
             $where = $this->applyFilters($params) . ' AND ta.user_id IS NOT NULL';
             $order=$_GET['sort'] ?? '';
-            $order=in_array($order,['technical_expert','total_completed_hours','completed_count','success_count','rejected_count','success_ratio'],true)
+            $order=in_array($order,['technical_expert','total_completed_hours','completed_count','success_count','failed_count','other_count','success_ratio'],true)
                 ? $order.(($_GET['direction'] ?? '')==='asc'?' ASC':' DESC') : 'success_ratio DESC, completed_count DESC';
-            $rejected=self::TECH_GROUPS['rejected'];
-            $success=self::TECH_GROUPS['success'];
-            if (isset(self::TECH_GROUPS[$_GET['status'] ?? ''])) $where.=' AND '.self::TECH_GROUPS[$_GET['status']];
+            [$join,,$groups]=$this->techGroups();
+            $other=$groups['other'];
+            $failed=$groups['failed'];
+            $success=$groups['success'];
+            if (isset($groups[$_GET['status'] ?? ''])) $where.=' AND '.$groups[$_GET['status']];
             $timing = $this->timingExpressions();
             $seconds = $timing['reportSeconds'];
             $sql = "SELECT
@@ -458,9 +533,10 @@ class ManagerReportsController {
                 COUNT(CASE WHEN {$timing['start']} IS NOT NULL THEN {$seconds} END) AS verified_count,
                 COUNT(DISTINCT CASE WHEN LOWER(tsm.name)='completed' THEN t.id END) AS completed_count,
                 SUM(CASE WHEN {$success} THEN 1 ELSE 0 END) AS success_count,
-                SUM(CASE WHEN {$rejected} THEN 1 ELSE 0 END) AS rejected_count,
-                ROUND((SUM(CASE WHEN {$success} THEN 1 ELSE 0 END) / NULLIF(COUNT(DISTINCT t.id),0)) * 100,2) AS success_ratio
-                " . $this->baseSelect() . "
+                SUM(CASE WHEN {$failed} THEN 1 ELSE 0 END) AS failed_count,
+                SUM(CASE WHEN {$other} THEN 1 ELSE 0 END) AS other_count,
+                ROUND((SUM(CASE WHEN {$success} THEN 1 ELSE 0 END) / NULLIF(SUM(CASE WHEN {$success} OR {$failed} THEN 1 ELSE 0 END),0)) * 100,2) AS success_ratio
+                " . $this->baseSelect() . $join . "
                 WHERE {$where}
                 GROUP BY ta.user_id, u.name
                 ORDER BY $order, ta.user_id" . $this->paginateClause($params);
@@ -492,7 +568,8 @@ class ManagerReportsController {
             }
 
             $status = strtolower(trim((string)($request['status'] ?? '')));
-            $allowedStatuses = ['completed', 'success', 'rejected'];
+            [$join,$fields,$groups]=$this->techGroups();
+            $allowedStatuses = array_keys($groups);
             if ($status !== '' && !in_array($status, $allowedStatuses, true)) {
                 http_response_code(422);
                 echo json_encode(['success' => false, 'message' => 'Invalid status filter']);
@@ -505,11 +582,11 @@ class ManagerReportsController {
 
             $params = [':limit'=>$limit];
             $where = [$this->applyFilters($params,$request)];
-            if ($status!=='') $where[]=self::TECH_GROUPS[$status];
-            if (isset(self::TECH_GROUPS[$request['group_filter'] ?? ''])) $where[]=self::TECH_GROUPS[$request['group_filter']];
+            if ($status!=='') $where[]=$groups[$status];
+            if (isset($groups[$request['group_filter'] ?? ''])) $where[]=$groups[$request['group_filter']];
 
             $sql = "SELECT DISTINCT
-                t.id AS task_id,
+                t.id AS task_id, {$fields}
                 COALESCE(cd.name, 'N/A') AS candidate_name,
                 COALESCE(c_task.company_name, c_candidate.company_name, c_client.company_name, 'N/A') AS client_company,
                 COALESCE(tt.name, 'N/A') AS task_type,
@@ -526,7 +603,7 @@ class ManagerReportsController {
                 END AS feedback_status,
                 COALESCE(tf.overall, 0) AS average_score,
                 COALESCE(assigned_by_user.name, 'N/A') AS assigned_by
-                " . $this->baseSelect() . "
+                " . $this->baseSelect() . $join . "
                 WHERE " . implode(' AND ', $where) . "
                 ORDER BY t.created_at DESC
                 LIMIT :limit";
@@ -538,6 +615,7 @@ class ManagerReportsController {
             $stmt->execute();
             $rows = $stmt->fetchAll(PDO::FETCH_ASSOC);
             $rows = array_map(function (array $row) {
+                if (isset($row['recorded_utc'])) $row['reviewed_at']=TaskTiming::eastern($row['recorded_utc']);
                 $row['est_time'] = $this->formatEasternFromUtc(isset($row['eastern_source_time']) ? (string)$row['eastern_source_time'] : null);
                 foreach (['assigned_at','task_start_time','task_end_time','feedback_date','scheduled_start_time','scheduled_end_time'] as $field) {
                     if (isset($row[$field])) $row[$field]=TaskTiming::eastern($row[$field]);

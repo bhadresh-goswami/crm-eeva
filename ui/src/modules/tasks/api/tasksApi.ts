@@ -766,11 +766,13 @@ export type TechVsTasksSummaryRow = {
   total_completed_hours: number | null
   completed_count: number
   success_count: number
-  rejected_count: number
+  failed_count: number
+  other_count: number
   success_ratio: number
 }
 
 export type TechVsTaskDetailRow = {
+  outcome:string; reason:string; final_comment:string; author:string; actor_role:string; reviewed_at:string
   task_id: number
   candidate_name: string
   client_company: string
@@ -802,7 +804,8 @@ export const getTechVsTasksSummary = async (query: Record<string, string | numbe
       total_completed_hours: row.total_completed_hours == null ? null : asNumber(row.total_completed_hours),
       completed_count: asNumber(row.completed_count),
       success_count: asNumber(row.success_count),
-      rejected_count: asNumber(row.rejected_count),
+      failed_count: asNumber(row.failed_count),
+      other_count: asNumber(row.other_count),
       success_ratio: asNumber(row.success_ratio),
     } as TechVsTasksSummaryRow
   })
@@ -823,6 +826,8 @@ export const getTechVsTaskDetails = async (payload: Record<string, string | numb
       status: String(row.status ?? row.status_name ?? row.task_status ?? ''),
       task_date: String(row.task_date ?? ''),
       est_time: String(row.est_time ?? ''),
+      outcome:String(row.outcome??''),reason:String(row.reason??''),final_comment:String(row.final_comment??''),
+      author:String(row.author??''),actor_role:String(row.actor_role??''),reviewed_at:String(row.reviewed_at??''),
       estimated: asNumber(row.estimated) === 1,
       duration: row.duration == null ? null : asNumber(row.duration),
       feedback_status: String(row.feedback_status ?? ''),
