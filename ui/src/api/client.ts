@@ -3,7 +3,10 @@ import { alertBus } from '../shared/alerts/alertBus'
 let unauthorizedHandler: (() => void) | undefined
 
 const AUTH_STORAGE_KEY = 'crm_auth'
+//testing
 const API_BASE_URL = (import.meta.env.VITE_API_BASE_URL || 'https://support-test.bsquareg-developers.com/api').replace(/\/+$/, '')
+//original
+//const API_BASE_URL = (import.meta.env.VITE_API_BASE_URL || 'https://support.bsquareg-developers.com/api').replace(/\/+$/, '')
 
 const isAbsoluteUrl = (path: string) => path.startsWith('http://') || path.startsWith('https://')
 
@@ -63,9 +66,6 @@ const shouldAttachAuthHeader = (path: string, headers: Headers) => {
 const readErrorMessage = async (response: Response) => {
   const rawBody = await response.text()
 
-  if (/SQLSTATE|PDOException|Fatal error:|Stack trace:/i.test(rawBody)) {
-    return 'Server error. Please retry or contact your administrator.'
-  }
   if (!rawBody) {
     return `Request failed with status ${response.status}`
   }
