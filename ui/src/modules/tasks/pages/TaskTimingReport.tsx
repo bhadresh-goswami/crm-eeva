@@ -15,20 +15,21 @@ type Row = {
   scheduled_start: string; scheduled_end: string; actual_start: string; actual_end: string
   planned_seconds: number | null; actual_seconds: number | null; stored_minutes: number | null
   extra_seconds: number | null; late_start: number | null; late_end: number | null
-  zone_unknown?:boolean; start_missing?:boolean; end_missing?:boolean; clock_mismatch?:boolean; unverified_seconds?: number; completed_by: string; completion_source: string; score: number | null
+  estimated_schedule?:boolean; estimated_seconds?:number; zone_unknown?:boolean; start_missing?:boolean; end_missing?:boolean; clock_mismatch?:boolean; unverified_seconds?: number; completed_by: string; completion_source: string; score: number | null
   history: Entry[]; as_of: string
 }
+const compareRows=new Intl.Collator('en',{numeric:true})
 const duration = (seconds?: number | null) => seconds == null ? 'Unavailable' :
   [Math.floor(seconds / 3600), Math.floor(seconds / 60) % 60, seconds % 60].map(n => String(n).padStart(2,'0')).join(':')
 const minutes = (seconds: number | null) => seconds == null ? 'Unavailable' : (seconds / 60).toFixed(2) + ' min'
 const missing = (row: Row) => row.quality === 'Not started' ? 'Not started' : row.zone_unknown ? 'Zone unknown' : 'Not recorded'
-const review = (row: Row) => !['Matches','Not started','Running'].includes(row.quality) || row.assigned_at === 'Timezone unverified' || !row.scheduled_end
+const review = (row: Row) => !['Matches','Not started','Running'].includes(row.quality) || row.estimated_schedule || row.assigned_at?.includes('estimated') || row.assigned_at==='Time missing' || !row.scheduled_end
 const actualEnd = (row: Row) => row.actual_end || (row.end_missing || row.quality==='Missing end'?'Not recorded':null) || (row.quality === 'Running' ? 'Running' : missing(row))
 const fields = ['expert','coordinator','task_type','status'] as const
 const exportRows = (rows: Row[]) => {
   const columns: Record<string, keyof Row> = {
     Task:'id', Title:'title', Type:'task_type', Candidate:'candidate', Company:'company', Expert:'expert',
-    Coordinator:'coordinator', 'Assigned ET':'assigned_at', Status:'status', 'Scheduled start ET':'scheduled_start',
+    Coordinator:'coordinator', 'Assigned ET':'assigned_at', Status:'status', 'Scheduled start ET':'scheduled_start','Schedule estimated':'estimated_schedule','Estimated seconds':'estimated_seconds',
     'Scheduled end ET':'scheduled_end', 'Actual start ET':'actual_start','Actual end ET':'actual_end',
     'Planned seconds':'planned_seconds', 'Actual seconds':'actual_seconds', 'Stored minutes':'stored_minutes',
     'Extra seconds':'extra_seconds', 'Start delay seconds':'late_start', 'End delay seconds':'late_end',
@@ -59,7 +60,7 @@ function Calculation({ row, close, saved }: { row: Row; close: () => void; saved
   const lines = [
     ['Assigned', row.assigned_at], ['Scheduled start',row.scheduled_start],['Scheduled end',row.scheduled_end],
     ['Planned duration',duration(row.planned_seconds)],['Actual start',row.actual_start || (row.start_missing?'Not recorded':missing(row))],
-    ['Actual end',actualEnd(row)],['Elapsed time',duration(row.actual_seconds)],['Calculated minutes',minutes(row.actual_seconds)],
+    ['Actual end',actualEnd(row)],['Estimated elapsed',duration(row.estimated_seconds)],['Measured elapsed',duration(row.actual_seconds)],['Calculated minutes',minutes(row.actual_seconds)],
     ['Stored whole minutes',row.stored_minutes],['Extra time worked',duration(row.extra_seconds)],
     ['Started late',duration(row.late_start)],['Past scheduled end',duration(row.late_end)],
     ['Completed by',row.completed_by],['Completion source',row.completion_source],['Verification',row.quality],
@@ -109,6 +110,7 @@ function Activity({ summary, admin }: {summary:boolean; admin:boolean}) {
   const [rows,setRows]=useState<Row[]>([])
   const [filters,setFilters]=useState<Record<string,string>>({})
   const [selected,setSelected]=useState<Row|null>(null)
+  const [order,setOrder]=useState<{key:keyof Row;asc:boolean}>({key:'id',asc:false})
   const [page,setPage]=useState(0)
   const [message,setMessage]=useState('Loading…')
   const [revision,refresh]=useState(0)
@@ -187,7 +189,17 @@ function Activity({ summary, admin }: {summary:boolean; admin:boolean}) {
   const filtered=rows.filter(row=>fields.every(key=>!filters[key] || row[key]===filters[key]) &&
     (!filters.from || row.due_date>=filters.from) && (!filters.to || row.due_date<=filters.to) &&
     (!filters.search || [`TAS-${row.id}`,row.title,row.candidate,row.company].join(' ').toLowerCase().includes(filters.search.toLowerCase())) &&
-    matchesTiming(row))
+    matchesTiming(row)).sort((a,b)=>{
+      const value=(r:Row)=>{
+        const v=order.key==='actual_seconds'?r.actual_seconds??r.estimated_seconds:r[order.key]
+        if (typeof v==='string' && ['assigned_at','actual_start','scheduled_start'].includes(order.key)) {
+          const stamp=Date.parse(v.replace(' (estimated)','').replace(' EST',' GMT-0500').replace(' EDT',' GMT-0400'))
+          if (Number.isFinite(stamp)) return String(stamp)
+        }
+        return String(v??'')
+      }
+      return compareRows.compare(value(a),value(b))*(order.asc?1:-1)
+    })
   const total=filtered.reduce((sum,row)=>sum+(row.actual_seconds??0),0)
   const current=Math.min(page,Math.max(0,Math.ceil(filtered.length/20)-1))
   return <section className="timing-report">
@@ -204,16 +216,20 @@ function Activity({ summary, admin }: {summary:boolean; admin:boolean}) {
         {['Running','Overdue','Review','Matches','Duration mismatch','End before start','Missing start','Missing end','Timezone unverified','Not started'].map(k=><option key={k}>{k}</option>)}</select></label>
       <button className="btn btn-link" onClick={()=>{setFilters({});setPage(0)}}>Reset</button>
     </div>
-    <div className="timing-stats"><strong>{filtered.length} tasks</strong><span>{duration(total)} measured · {filtered.filter(r=>r.actual_seconds!=null).length} timed tasks</span>
+    <p>Estimates assume UTC for legacy work and assignment clocks and the configured legacy zone for schedules (India by default). Estimated time is excluded from measured totals.</p>
+    <div className="timing-stats"><strong>{filtered.length} tasks</strong><span>{duration(total)} measured · {duration(filtered.reduce((sum,r)=>sum+(r.estimated_seconds??0),0))} estimated · {filtered.filter(r=>r.actual_seconds!=null).length} timed tasks</span>
       <button onClick={()=>change('check','Review')}>{admin?'Timing data quality · ':''}{filtered.filter(review).length} need review</button></div>
     {message && <p role="status">{message}</p>}
-    <div className="timing-scroll"><table><thead><tr>{['Task / status','Expert / assigned by','Assigned','Scheduled start → end','Actual start → end','Planned','Elapsed','Extra worked','Verification','Candidate / client','Score'].map(h=><th key={h}>{h}</th>)}</tr></thead>
+    <div className="timing-scroll"><table><thead><tr>{['Task / status','Expert / assigned by','Assigned','Scheduled start → end','Actual start → end','Planned','Elapsed','Extra worked','Verification','Candidate / client','Score'].map((h,i)=>{
+        const key= (['id','expert','assigned_at','scheduled_start','actual_start','planned_seconds','actual_seconds','extra_seconds','quality','candidate','score'] as const)[i]
+        return <th key={h}><button onClick={()=>{setOrder({key,asc:order.key!==key||!order.asc});setPage(0)}}>{h} {order.key===key?(order.asc?'↑':'↓'):'↕'}</button></th>
+      })}</tr></thead>
       <tbody>{filtered.slice(current*20,current*20+20).map(r=><tr key={r.id}>
         <td><button onClick={()=>setSelected(r)}>TAS-{r.id}</button><small>{r.title || r.task_type}</small>{r.status}</td>
         <td>{r.expert || 'Unassigned'}<small>By {r.coordinator || 'unknown'}</small></td>
-        <td>{r.assigned_at}</td><td>{r.scheduled_start || 'Not scheduled'}<small>{r.scheduled_end || 'End missing'}</small></td>
+        <td>{r.assigned_at}</td><td>{r.scheduled_start || 'Not scheduled'}<small>{r.scheduled_end || 'End missing'}{r.estimated_schedule && ' (estimated)'}</small></td>
         <td>{r.actual_start || (r.start_missing || r.quality==='Missing start'?'Not recorded':missing(r))}<small>{actualEnd(r)}</small></td><td>{duration(r.planned_seconds)}</td>
-        <td><b>{duration(r.actual_seconds)}</b><small>{minutes(r.actual_seconds)}</small></td><td>{duration(r.extra_seconds)}</td>
+        <td><b>{duration(r.actual_seconds??r.estimated_seconds)}</b><small>{r.estimated_seconds!=null ? "Estimated" : minutes(r.actual_seconds)}</small></td><td>{duration(r.extra_seconds)}</td>
         <td><strong className={review(r)?'text-danger':'text-success'}>{r.quality}</strong>{r.clock_mismatch && <small>Clock difference ≠ stored</small>}<small><button onClick={()=>setSelected(r)}>View calculation</button></small></td>
         <td>{r.candidate || 'Not recorded'}<small>{r.company}</small></td><td>{r.score ?? 'No feedback'}</td>
       </tr>)}</tbody></table></div>

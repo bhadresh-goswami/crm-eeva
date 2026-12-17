@@ -23,6 +23,7 @@ import KPIStatCard from '../../../components/dashboard/KPIStatCard'
 import StatusBadge from '../../../components/dashboard/StatusBadge'
 import PendingFeedbackOverview from '../../tasks/components/PendingFeedbackOverview'
 
+const taskCompare=new Intl.Collator('en',{numeric:true})
 const defaultSummary: DashboardSummary = {
   totalTasks: 0,
   pendingTasks: 0,
@@ -245,6 +246,11 @@ const ManagerDashboard = () => {
 
   const companies = useMemo(() => [...new Set(tasksData.map((task) => task.client).filter((value) => value && value !== '—'))].sort(), [tasksData])
   const experts = useMemo(() => [...new Set(tasksData.map((task) => task.assignedToName).filter((value): value is string => Boolean(value)))].sort(), [tasksData])
+  const [taskOrder,setTaskOrder]=useState<{key:keyof DashboardTask;asc:boolean}>({key:'id',asc:false})
+  const sortable=(key:keyof DashboardTask,label:string)=><th><button className="manager-sort" type="button" onClick={()=>{
+    setTaskOrder({key,asc:key!==taskOrder.key||!taskOrder.asc})
+    setPage(1)
+  }}>{label} {key===taskOrder.key?(taskOrder.asc?'↑':'↓'):'↕'}</button></th>
   const filteredTasks = useMemo(() => {
     const query = search.trim().toLowerCase()
     const today = easternDate()
@@ -253,8 +259,8 @@ const ManagerDashboard = () => {
       const date = task.dueDate?.slice(0, 10) ?? ''
       const matchesDue = !dueFilter || (dueFilter === 'today' ? date === today : dueFilter === 'overdue' ? isOverdueTask(task) : true)
       return matchesSearch && (!companyFilter || task.client === companyFilter) && (!expertFilter || task.assignedToName === expertFilter) && matchesDue
-    })
-  }, [companyFilter, dueFilter, expertFilter, search, tasksData])
+    }).sort((a,b)=>taskCompare.compare(String(a[taskOrder.key]??''),String(b[taskOrder.key]??''))*(taskOrder.asc?1:-1))
+  }, [companyFilter, dueFilter, expertFilter, search, tasksData,taskOrder])
   const totalPages = Math.max(1, Math.ceil(filteredTasks.length / pageSize))
   const visibleTasks = filteredTasks.slice((page - 1) * pageSize, page * pageSize)
 
@@ -414,39 +420,43 @@ const ManagerDashboard = () => {
           <thead>
             <tr>
               <th>Actions</th>
-              <th>SR No</th>
-              <th>Task ID</th>
-              <th>Candidate</th>
-              <th>Company</th>
-              <th>Assign To</th>
-              <th>Due Date</th>
+              {sortable('dueDate','Due Date')}
+              {sortable('id','Task ID')}
+              {sortable('candidate','Candidate')}
+              {sortable('client','Company')}
+              {sortable('assignedToName','Assign To')}
               <th>Status</th>
-              <th>Time</th>
+              <th>Schedule (ET)</th>
+              {activeTab==='in_progress' && <th>Started (ET)</th>}
+              {activeTab==='completed' && <><th>Started (ET)</th><th>Ended (ET)</th>{sortable('worked','Duration (hh:mm:ss)')}</>}
+              {activeTab==='cancelled' && sortable('reason','Cancellation reason')}
               <th>File</th>
             </tr>
           </thead>
           <tbody>
             {loadingTasks ? (
               <tr>
-                <td colSpan={10} className="dashboard-empty">Loading tasks...</td>
+                <td colSpan={activeTab==='completed'?12:activeTab==='cancelled'||activeTab==='in_progress'?10:9} className="dashboard-empty">Loading tasks...</td>
               </tr>
             ) : visibleTasks.length === 0 ? (
               <tr>
-                <td colSpan={10}><div className="task-empty"><FaClock /><strong>No {tabLabels[activeTab].toLowerCase()} tasks found</strong><span>There are currently no tasks matching this status and your filters.</span>{activeTab === 'pending' && <NavLink className="button" to="/tasks">Create Task</NavLink>}</div></td>
+                <td colSpan={activeTab==='completed'?12:activeTab==='cancelled'||activeTab==='in_progress'?10:9}><div className="task-empty"><FaClock /><strong>No {tabLabels[activeTab].toLowerCase()} tasks found</strong><span>There are currently no tasks matching this status and your filters.</span>{activeTab === 'pending' && <NavLink className="button" to="/tasks">Create Task</NavLink>}</div></td>
               </tr>
             ) : (
-              visibleTasks.map((task, index) => {
+              visibleTasks.map((task) => {
                 return (
                   <tr key={task.id}>
                     <td><div className="task-actions"><button type="button" title="View Task" onClick={() => setDetailTask(task)}><FaEye /></button>{['pending', 'assigned'].includes(activeTab) && <button type="button" title="Assign Expert" onClick={() => setAssigningTask(task)}><FaUserPlus /></button>}</div></td>
-                    <td>{(page - 1) * pageSize + index + 1}</td>
+                    <td>{task.dueDate?.slice(0,10) || '—'}</td>
                     <td><strong>#{task.id}</strong></td>
                     <td>{task.candidate || '—'}</td>
                     <td>{task.client || '—'}</td>
                     <td>{task.assignedToName || 'Unassigned'}</td>
-                    <td>{task.dueDate?.slice(0, 10) || '—'}</td>
                     <td><StatusBadge status={task.status} /></td>
-                    <td className="dashboard-time">{task.startTime && task.endTime ? `${formatToAmPm(task.startTime)} – ${formatToAmPm(task.endTime)}` : '—'}</td>
+                    <td>{task.scheduleEt || '—'}</td>
+                    {activeTab==='in_progress' && <td>{task.startEt || '—'}</td>}
+                    {activeTab==='completed' && <><td>{task.startEt || '—'}</td><td>{task.endEt || '—'}</td><td>{task.worked || '—'}</td></>}
+                    {activeTab==='cancelled' && <td>{task.reason || 'No reason recorded'}</td>}
                     <td>{task.fileUrl ? <a className="task-file" href={task.fileUrl} target="_blank" rel="noreferrer" title="Open file"><FaFile /></a> : '—'}</td>
                   </tr>
                 )

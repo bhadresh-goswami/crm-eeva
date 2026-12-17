@@ -36,6 +36,27 @@ final class TaskTiming
         }
     }
 
+    // Display only. Never persist an inferred zone or use it for reminders.
+    public static function displaySchedule(array $r): array
+    {
+        $s=$r['scheduled_start_utc'] ?? null;
+        $e=$r['scheduled_end_utc'] ?? null;
+        if ($s || $e || !empty($r['timing_version']) || empty($r['due_date']) || empty($r['start_time'])) {
+            return [$s,$e,false];
+        }
+        try {
+            $date=$r['due_date'];
+            $start=$r['start_time'];
+            $end=$r['end_time'] ?? '';
+            $zone=getenv('CRM_LEGACY_SCHEDULE_ZONE') ?: 'Asia/Kolkata';
+            $at=self::instant($date,$start,$zone);
+            $finish=self::legacyDeadline($date,$start,$end,$zone);
+            return [gmdate('Y-m-d H:i:s',$at->getTimestamp()),$finish ? gmdate('Y-m-d H:i:s',$finish) : null,true];
+        } catch (Exception $e) {
+            return [null,null,false];
+        }
+    }
+
     public static function eastern(?string $utc): ?string
     {
         if (!$utc) return null;

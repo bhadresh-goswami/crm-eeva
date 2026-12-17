@@ -292,7 +292,9 @@ elseif ($uri === "/dashboard/tasks-by-status") {
 }
 elseif ($uri === "/tasks/filter-options" && $method === "GET") {
     authorize($user,['admin','manager','coordinator','expert','technical expert','expertlead','technical lead']);
-    (new TaskController())->loadFilterOptions();
+    $reports=($_GET['reports'] ?? '') === '1';
+    if ($reports) authorize($user,['admin','manager']);
+    (new TaskController())->loadFilterOptions($reports);
 }
 
 elseif ($uri === "/dashboard/team-tasks") {

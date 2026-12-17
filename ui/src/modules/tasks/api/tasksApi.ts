@@ -114,8 +114,8 @@ export const getTasksLastUpdate = async (): Promise<string | null> => {
   return value || null
 }
 
-export const getTaskFilterOptions = async (): Promise<TaskFilterOptions> => {
-  const response = await apiRequest<Record<string, unknown>>('/tasks/filter-options')
+export const getTaskFilterOptions = async (reports=false): Promise<TaskFilterOptions> => {
+  const response = await apiRequest<Record<string, unknown>>(reports ? '/tasks/filter-options?reports=1' : '/tasks/filter-options')
   const root = response && typeof response === 'object' ? (response as Record<string, unknown>) : {}
   const data = (root.data && typeof root.data === 'object' ? root.data : root) as Record<string, unknown>
 
@@ -493,10 +493,10 @@ export const bulkCancelTasks = async (taskIds: number[]) => {
   })
 }
 
-export const cancelTask = async (taskId: number) => {
+export const cancelTask = async (taskId: number, reason = '') => {
   await apiRequest('/tasks/cancel', {
     method: 'POST',
-    body: JSON.stringify({ task_id: taskId }),
+    body: JSON.stringify({ task_id: taskId, reason }),
   })
 }
 
@@ -833,6 +833,7 @@ export const getTechVsTaskDetails = async (payload: Record<string, string | numb
 }
 
 export type ManagerReportFilters = {
+  sort?: string; direction?: string
   candidate_id?: string
   expert_id?: string
   task_type_id?: string

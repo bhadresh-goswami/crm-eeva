@@ -20,7 +20,7 @@ export const usePendingFeedbackSummary = (filters: ManagerReportFilters = {}) =>
   const [revision,refresh] = useState(0)
   const params = new URLSearchParams({summary:'expert'})
   for (const [key,value] of Object.entries(filters)) {
-    if (value && key !== 'page' && key !== 'limit') params.set(key,String(value))
+    if (value && !['page','limit','sort','direction'].includes(key)) params.set(key,String(value))
   }
   const url = FEEDBACK_PENDING_ENDPOINT + '?' + params.toString()
 
