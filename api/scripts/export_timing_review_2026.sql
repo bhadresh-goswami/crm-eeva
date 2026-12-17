@@ -31,6 +31,8 @@ FROM (
         WHEN t.task_start_time IS NULL THEN 'Missing start'
         WHEN t.task_end_time IS NULL THEN 'Missing end'
         WHEN t.duration IS NULL OR t.duration<>TIMESTAMPDIFF(MINUTE,t.task_start_time,t.task_end_time) THEN 'Duration mismatch or missing'
+        WHEN TIMESTAMPDIFF(SECOND,t.task_start_time,t.task_end_time)<60 THEN 'Under one minute'
+        WHEN TIMESTAMPDIFF(SECOND,t.task_start_time,t.task_end_time)>=86400 THEN 'At least 24 hours'
         WHEN YEAR(t.task_start_time)<>2026 OR YEAR(t.task_end_time)<>2026 OR t.task_start_time<t.created_at THEN 'Review dates'
         WHEN t.clock_verified=1 THEN 'Already verified'
         WHEN t.actual_start_et IS NOT NULL OR t.actual_end_et IS NOT NULL THEN 'Partial snapshot'
