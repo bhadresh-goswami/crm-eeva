@@ -159,10 +159,19 @@ class ManagerReportsController {
             FROM information_schema.columns WHERE table_schema=DATABASE()
             AND table_name IN ('tasks','task_assignments')
             AND column_name IN ('clock_verified','task_start_time','task_end_time',
-                'scheduled_start_utc','scheduled_end_utc','assigned_utc')")->fetchAll(PDO::FETCH_COLUMN);
+                'scheduled_start_utc','scheduled_end_utc','assigned_utc','duration')")->fetchAll(PDO::FETCH_COLUMN);
         $has = array_fill_keys($columns,true);
         $verified = isset($has['tasks.clock_verified'],$has['tasks.task_start_time'],$has['tasks.task_end_time']);
+        // Historical clocks can support an estimate when stored whole minutes agree.
+        // Never use planned minutes alone or change the clock verification flag.
+        $trusted = $verified ? 't.clock_verified=1' : '0';
+        $matching = isset($has['tasks.duration']) ? 't.duration=TIMESTAMPDIFF(MINUTE,t.task_start_time,t.task_end_time)' : '0';
+        $seconds = isset($has['tasks.task_start_time'],$has['tasks.task_end_time'])
+            ? "CASE WHEN LOWER(tsm.name)='completed' AND t.task_end_time>=t.task_start_time
+                AND ($trusted OR $matching) THEN TIMESTAMPDIFF(SECOND,t.task_start_time,t.task_end_time) END"
+            : 'NULL';
         return [
+            'reportSeconds'=>$seconds,
             'start'=>$verified ? 'IF(t.clock_verified,t.task_start_time,NULL)' : 'NULL',
             'end'=>$verified ? 'IF(t.clock_verified,t.task_end_time,NULL)' : 'NULL',
             'duration'=>$verified ? TaskDuration::actualMinutesSql('tsm') : 'NULL',
@@ -398,12 +407,15 @@ class ManagerReportsController {
             $params = [];
             $where = $this->applyFilters($params) . ' AND ta.user_id IS NOT NULL';
             $timing = $this->timingExpressions();
-            $durationExpr = $timing['duration'];
+            $seconds = $timing['reportSeconds'];
             $sql = "SELECT
                 ta.user_id AS expert_id,
                 MAX(t.id) AS task_id,
                 u.name AS technical_expert,
-                ROUND(SUM(CASE WHEN LOWER(tsm.name)='completed' THEN {$durationExpr} END)/60,2) AS total_completed_hours,
+                ROUND(SUM({$seconds})/3600,2) AS total_completed_hours,
+                SUM({$seconds}) AS completed_seconds,
+                COUNT({$seconds}) AS timed_count,
+                COUNT(CASE WHEN {$timing['start']} IS NOT NULL THEN {$seconds} END) AS verified_count,
                 COUNT(DISTINCT CASE WHEN LOWER(tsm.name)='completed' THEN t.id END) AS completed_count,
                 SUM(CASE WHEN t.status_id = 8 THEN 1 ELSE 0 END) AS success_count,
                 SUM(CASE WHEN t.status_id IN (5,6) OR LOWER(COALESCE(tsm.name,'')) IN ('rejected','cancelled','failed','no show','no-show') THEN 1 ELSE 0 END) AS rejected_count,
@@ -451,10 +463,10 @@ class ManagerReportsController {
             $limit = max(1, min(5000, (int)($request['limit'] ?? 1000)));
 
             $timing = $this->timingExpressions();
-            $durationExpr = $timing['duration'];
+            $seconds = $timing['reportSeconds'];
 
             $params = [':expert_id' => $expertId, ':limit' => $limit];
-            $where = ["ta.user_id = :expert_id", "ta.is_active = 1"];
+            $where = ["ta.user_id = :expert_id"];
             if ($status !== '') { $where[] = "LOWER(tsm.name) = :status"; $params[':status'] = $status; }
             if (!empty($fromDate) && !empty($toDate)) { $where[] = "DATE(t.due_date) BETWEEN :from_date AND :to_date"; $params[':from_date'] = (string)$fromDate; $params[':to_date'] = (string)$toDate; }
 
@@ -466,7 +478,8 @@ class ManagerReportsController {
                 COALESCE(tsm.name, 'N/A') AS task_status,
                 DATE(t.due_date) AS task_date,
                 COALESCE({$timing['start']},{$timing['scheduledStart']}) AS eastern_source_time,
-                {$durationExpr} AS duration,
+                FLOOR(({$seconds})/60) AS duration,
+                IF({$timing['start']} IS NULL AND ({$seconds}) IS NOT NULL,1,0) AS estimated,
                 CASE
                     WHEN LOWER(COALESCE(tsm.name, '')) = 'completed' AND tf.id IS NOT NULL THEN 'Submitted'
                     WHEN LOWER(COALESCE(tsm.name, '')) = 'completed' THEN 'Pending'
