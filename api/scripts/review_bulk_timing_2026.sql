@@ -1,5 +1,5 @@
 -- MariaDB / phpMyAdmin. Import the whole file. Requires the existing timing schema.
--- First run unchanged. Export the final result for review (one row per task).
+-- For a paginated preview or CSV run export_timing_review_2026.sql separately.
 -- Before applying, pause writers and verify a restorable backup including triggers.
 -- Set apply_changes=1 AND enable only independently confirmed sources below.
 -- Narrow the creation date range if different periods used different time zones.
@@ -118,13 +118,11 @@ BEGIN NOT ATOMIC
  COMMIT;
 END$$
 DELIMITER ;
-SELECT r.id,r.state,r.issue AS original_clock_check,t.duration,r.seconds_worked,
- t.task_start_time AS recorded_start_utc,t.task_end_time AS recorded_end_utc,
- r.schedule_check,IF(r.schedule_check='Overlapping schedule',r.start_et,NULL) proposed_start_et,
- IF(r.schedule_check='Overlapping schedule',r.end_et,NULL) proposed_end_et,
- COALESCE(a.n,0) candidate_assignments,t.clock_verified,t.timing_version,t.actual_start_et,t.actual_end_et
-FROM crm_review26 r JOIN tasks t ON t.id=r.id
-LEFT JOIN (SELECT task_id,COUNT(*) n FROM crm_assign26 GROUP BY task_id) a ON a.task_id=t.id
-ORDER BY FIELD(r.issue,'Reversed','Missing start','Missing end','Duration mismatch or missing')=0,
- FIELD(r.issue,'Reversed','Missing start','Missing end','Duration mismatch or missing'),r.id DESC;
+-- Return a single summary so pagination never needs session-local tables.
+SELECT COUNT(*) reviewed, COUNT(IF(issue='Matching interval',1,NULL)) matching_intervals,
+ COUNT(IF(schedule_check='Overlapping schedule',1,NULL)) overlapping_schedules,
+ COUNT(IF(issue='Reversed',1,NULL)) reversed_clocks,
+ (SELECT COUNT(*) FROM crm_assign26) candidate_assignments,
+ @apply_changes AS apply_mode
+FROM crm_review26;
 SET SESSION time_zone=@old_zone;
