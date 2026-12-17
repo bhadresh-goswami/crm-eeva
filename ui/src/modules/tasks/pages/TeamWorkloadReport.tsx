@@ -40,7 +40,7 @@ const getWorkloadHealth = (percentage: number): WorkloadHealth => {
 
 const getWorkloadPercentage = (workMinutes: number, expectedCapacityMinutes: number) => {
   if (expectedCapacityMinutes <= 0) return 0
-  return Math.round((workMinutes / expectedCapacityMinutes) * 100)
+  return Math.round((workMinutes / expectedCapacityMinutes) * 10000) / 100
 }
 
 const getWorkingDaysInclusive = (start: Date, end: Date) => {
@@ -163,7 +163,7 @@ const TeamWorkloadReport = () => {
   }
 
   const exportRows = (extension: 'csv' | 'xls') => {
-    const headers = ['Assignee', 'Assigned Tasks', 'Pending Tasks', 'In Progress Tasks', 'Completed Tasks', 'Overdue Tasks', 'Total Active Tasks', 'Planned Minutes', 'Expected Capacity Minutes', 'Workload Percentage']
+    const headers = ['Assignee', 'Assigned Tasks', 'Pending Tasks', 'In Progress Tasks', 'Completed Tasks', 'Overdue Tasks', 'Total Active Tasks', 'Worked Hours', 'Timed Tasks', 'Estimated Tasks', 'Planned Minutes', 'Expected Capacity Minutes', 'Workload Percentage']
     const body = sortedRows.map((row) => [
       row.coordinatorName,
       row.assignedTasks,
@@ -172,6 +172,8 @@ const TeamWorkloadReport = () => {
       row.completedTasks,
       row.overdueTasks,
       row.totalActiveTasks,
+      row.timedTasks ? (Number(row.workedSeconds)/3600).toFixed(2) : '',
+      row.timedTasks ?? '', (row.timedTasks??0)-(row.verifiedTasks??0),
       row.totalWorkMinutes,
       row.expectedCapacityMinutes,
       `${row.workloadPercentage}%`,
@@ -217,7 +219,7 @@ const TeamWorkloadReport = () => {
       </div>
 
       <label className="mb-2"><input type="checkbox" checked={includeOpen} onChange={e=>setIncludeOpen(e.target.checked)}/> Include open tasks outside the selected dates</label>
-      {error ? <p role="alert" className="dashboard-notice">{error}</p> : !loading && <p>Eastern dates · {applied.from} to {applied.to}{request.includeOpen?' · All open tasks included':''}. Planned minutes cover the selected dates only. Overdue tasks count once.</p>}
+      {error ? <p role="alert" className="dashboard-notice">{error}</p> : !loading && <p>Eastern dates · {applied.from} to {applied.to}{request.includeOpen?' · All open tasks included':''}. Planned minutes cover the selected dates and include estimates from legacy schedules. Assigned and in-progress counts show current status only. Overdue tasks count once.</p>}
 
       <div className="table-card" hidden={!!error}>
         <div className="d-flex flex-wrap justify-content-between align-items-center gap-2 p-2">
@@ -244,6 +246,7 @@ const TeamWorkloadReport = () => {
                   ['completedTasks', 'Completed Tasks'],
                   ['overdueTasks', 'Overdue Tasks'],
                   ['totalActiveTasks', 'Total Active Tasks'],
+                  ['workedSeconds','Worked Hours'],
                   ['totalWorkMinutes', 'Planned Minutes'],
                   ['workloadPercentage', 'Workload Percentage'],
                 ].map(([key, label]) => (
@@ -255,9 +258,9 @@ const TeamWorkloadReport = () => {
             </thead>
             <tbody>
               {loading ? (
-                <tr><td colSpan={9} className="text-center">Loading...</td></tr>
+                <tr><td colSpan={10} className="text-center">Loading...</td></tr>
               ) : pagedRows.length === 0 ? (
-                <tr><td colSpan={9} className="text-center">No workload data found.</td></tr>
+                <tr><td colSpan={10} className="text-center">No workload data found.</td></tr>
               ) : pagedRows.map((row) => (
                 <tr key={row.ownerId}>
                   <td>{row.coordinatorName}</td>
@@ -267,11 +270,14 @@ const TeamWorkloadReport = () => {
                   <td>{row.completedTasks}</td>
                   <td>{row.overdueTasks}</td>
                   <td>{row.totalActiveTasks}</td>
+                  <td>{row.timedTasks ? (Number(row.workedSeconds)/3600).toFixed(2) : '—'}
+                    <small className="d-block">{row.timedTasks??0}/{row.completedTasks} timed · {(row.timedTasks??0)-(row.verifiedTasks??0)} estimated</small>
+                  </td>
                   <td>{row.totalWorkMinutes}</td>
                   <td>
                     <span className="d-inline-flex align-items-center gap-2">
-                      <span title={`Worked: ${row.totalWorkMinutes} min | Expected: ${row.expectedCapacityMinutes} min`}>{row.workloadPercentage}%</span>
-                      <span className={`badge ${row.workloadHealth.className}`} title={`Worked: ${row.totalWorkMinutes} min | Expected: ${row.expectedCapacityMinutes} min`}>{row.workloadHealth.label}</span>
+                      <span title={`Planned: ${row.totalWorkMinutes} min | Expected: ${row.expectedCapacityMinutes} min`}>{row.workloadPercentage}%</span>
+                      <span className={`badge ${row.workloadHealth.className}`} title={`Planned: ${row.totalWorkMinutes} min | Expected: ${row.expectedCapacityMinutes} min`}>{row.workloadHealth.label}</span>
                     </span>
                   </td>
                 </tr>

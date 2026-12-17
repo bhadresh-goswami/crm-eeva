@@ -9,7 +9,7 @@ require_once dirname(__DIR__) . "/services/LoggerService.php";
 require_once dirname(__DIR__) . "/services/FeedbackEligibility.php";
 
 class TaskController {
-    public function loadFilterOptions() {
+    public function loadFilterOptions(bool $reports=false) {
         try {
             $db = new Database();
             $conn = $db->connect();
@@ -44,7 +44,9 @@ class TaskController {
                     'statuses' => array_values(array_filter($statuses, fn($v) => is_string($v) && trim($v) !== '')),
                     'assignees' => $assignees,
                     'task_types' => $taskTypes,
-                    'candidates' => [],
+                    'candidates' => $reports ? $conn->query("SELECT c.id,TRIM(c.name) AS name
+                        FROM candidates c INNER JOIN (SELECT DISTINCT candidate_id FROM tasks) t ON t.candidate_id=c.id
+                        WHERE TRIM(c.name)<>'' ORDER BY c.name,c.id")->fetchAll(PDO::FETCH_ASSOC) : [],
                 ],
             ]);
         } catch (Throwable $e) {
@@ -479,6 +481,15 @@ class TaskController {
             UPDATE tasks SET status_id=? WHERE id=?
         ");
         $stmt->execute([$status_id, $taskId]);
+        $reason=trim((string)($data->reason ?? ''));
+        if (in_array('cancellation_reason',$this->getTableColumns($conn,'tasks'),true)) {
+            $conn->prepare("UPDATE tasks SET cancellation_reason=NULLIF(?,'') WHERE id=?")->execute([$reason,$taskId]);
+        } elseif ($reason!=='') {
+            $conn->rollBack();
+            http_response_code(422);
+            echo json_encode(['message'=>'Run manager_report_repair.sql to save cancellation reasons.']);
+            return;
+        }
 
         $this->deactivateTaskAssignments($conn, $taskId);
 

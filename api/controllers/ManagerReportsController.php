@@ -33,8 +33,10 @@ class ManagerReportsController {
         $filter = $includeOpen ? ReportWindow::RECENT : "$day BETWEEN ? AND ?";
         $migrated = $this->hasColumn('tasks','scheduled_end_utc') && $this->hasColumn('tasks','scheduled_start_utc');
         $late = $migrated ? 'COALESCE(t.scheduled_end_utc < UTC_TIMESTAMP(), t.due_date < ?)' : 't.due_date < ?';
-        $minutes = $migrated ? 'TIMESTAMPDIFF(MINUTE,t.scheduled_start_utc,t.scheduled_end_utc)'
-            : 'FLOOR(MOD(TIME_TO_SEC(t.end_time)-TIME_TO_SEC(t.start_time)+86400,86400)/60)';
+        $legacyMinutes='FLOOR(MOD(TIME_TO_SEC(t.end_time)-TIME_TO_SEC(t.start_time)+86400,86400)/60)';
+        $minutes = $migrated ? "COALESCE(TIMESTAMPDIFF(MINUTE,t.scheduled_start_utc,t.scheduled_end_utc),$legacyMinutes)" : $legacyMinutes;
+        $timing=$this->timingExpressions();
+        $worked=str_replace('tsm.name','ts.name',$timing['reportSeconds']);
         // Select a single current assignee so duplicate active assignments cannot inflate totals.
         $stmt = $this->conn->prepare("SELECT a.user_id AS ownerId,
             COALESCE(NULLIF(TRIM(u.name),''),'Unassigned') AS coordinatorName,
@@ -44,6 +46,8 @@ class ManagerReportsController {
             SUM(LOWER(ts.name)='completed') completedTasks,
             SUM(($open) AND ($late)) overdueTasks,
             SUM($open) totalActiveTasks,
+            SUM($worked) workedSeconds, COUNT($worked) timedTasks,
+            COUNT(CASE WHEN {$timing['start']} IS NOT NULL THEN $worked END) verifiedTasks,
             SUM(CASE WHEN $day BETWEEN ? AND ? AND LOWER(ts.name)<>'cancelled'
                 THEN GREATEST(0,COALESCE($minutes,0)) ELSE 0 END) totalWorkMinutes
             FROM tasks t LEFT JOIN task_status_master ts ON ts.id=t.status_id
@@ -117,26 +121,41 @@ class ManagerReportsController {
         ";
     }
 
-    private function applyFilters(array &$params): string {
-        $candidateId = isset($_GET['candidate_id']) && $_GET['candidate_id'] !== '' ? (int)$_GET['candidate_id'] : null;
-        $expertId = isset($_GET['expert_id']) && $_GET['expert_id'] !== '' ? (int)$_GET['expert_id'] : null;
-        $taskTypeId = isset($_GET['task_type_id']) && $_GET['task_type_id'] !== '' ? (int)$_GET['task_type_id'] : null;
-        $clientId = isset($_GET['client_id']) && $_GET['client_id'] !== '' ? (int)$_GET['client_id'] : null;
-        $companyId = isset($_GET['company_id']) && $_GET['company_id'] !== '' ? (int)$_GET['company_id'] : null;
-        $statusId = isset($_GET['status_id']) && $_GET['status_id'] !== '' ? (int)$_GET['status_id'] : null;
-        $fromDate = $_GET['from_date'] ?? null;
-        $toDate = $_GET['to_date'] ?? null;
+    private function applyFilters(array &$params, ?array $input=null): string {
+        $input ??= $_GET;
+        $candidateId = isset($input['candidate_id']) && $input['candidate_id'] !== '' ? (int)$input['candidate_id'] : null;
+        $expertId = isset($input['expert_id']) && $input['expert_id'] !== '' ? (int)$input['expert_id'] : null;
+        $taskTypeId = isset($input['task_type_id']) && $input['task_type_id'] !== '' ? (int)$input['task_type_id'] : null;
+        $clientId = isset($input['client_id']) && $input['client_id'] !== '' ? (int)$input['client_id'] : null;
+        $companyId = isset($input['company_id']) && $input['company_id'] !== '' ? (int)$input['company_id'] : null;
+        $statusId = isset($input['status_id']) && $input['status_id'] !== '' ? (int)$input['status_id'] : null;
+        $fromDate = $input['from_date'] ?? null;
+        $toDate = $input['to_date'] ?? null;
 
         $where = ["1=1"];
         if ($candidateId !== null) { $where[] = "t.candidate_id = :candidate_id"; $params[':candidate_id'] = $candidateId; }
         if ($expertId !== null) { $where[] = "ta.user_id = :expert_id"; $params[':expert_id'] = $expertId; }
         if ($taskTypeId !== null) { $where[] = "t.task_type_id = :task_type_id"; $params[':task_type_id'] = $taskTypeId; }
-        if ($clientId !== null) { $where[] = "t.client_id = :client_id"; $params[':client_id'] = $clientId; }
+        if ($clientId !== null) { $where[] = "COALESCE(t.client_id,cd.client_id) = :client_id"; $params[':client_id'] = $clientId; }
         if ($companyId !== null) { $where[] = "(t.client_id = :company_id OR cd.client_id = :company_id)"; $params[':company_id'] = $companyId; }
         if ($statusId !== null) { $where[] = "t.status_id = :status_id"; $params[':status_id'] = $statusId; }
-        if (!empty($fromDate)) { $where[] = "DATE(t.due_date) >= :from_date"; $params[':from_date'] = $fromDate; }
-        if (!empty($toDate)) { $where[] = "DATE(t.due_date) <= :to_date"; $params[':to_date'] = $toDate; }
+        if (!empty($fromDate)) { $where[] = "t.due_date >= :from_date"; $params[':from_date'] = $fromDate; }
+        if (!empty($toDate)) { $where[] = "t.due_date <= :to_date"; $params[':to_date'] = $toDate; }
         return implode(' AND ', $where);
+    }
+
+    private function reportOrder(bool $client=false): string {
+        $columns=['taskId'=>'task_id','candidate'=>'candidate_name','taskType'=>'task_type',
+            'technicalExpert'=>'technical_expert','assignedBy'=>'assigned_by','clientCompany'=>'company_name',
+            'status'=>'task_status','dueDate'=>'t.due_date','schedule'=>'COALESCE(scheduled_start_time, TIMESTAMP(t.due_date,t.start_time)-INTERVAL 330 MINUTE)',
+            'duration'=>'duration','feedbackSubmittedDate'=>'feedback_date','averageScore'=>'average_score'];
+        if ($client) $columns=['candidate'=>'candidate_name','status'=>'task_status','dueDate'=>'t.due_date',
+            'clientName'=>'client_name','expertName'=>'expert_name','taskStartTime'=>'task_start_time',
+            'technical'=>'technical','communication'=>'communication','confidence'=>'confidence',
+            'projectExplanation'=>'project_explanation','overall'=>'overall','areaOfImprovements'=>'area_of_improvements','comments'=>'comments'];
+        $column=$columns[$_GET['sort'] ?? ''] ?? null;
+        $dir=($_GET['direction'] ?? '')==='asc'?'ASC':'DESC';
+        return $column ? "$column $dir, t.id DESC" : 't.due_date DESC, t.id DESC';
     }
 
     private function paginateClause(array &$params): string {
@@ -171,6 +190,7 @@ class ManagerReportsController {
                 AND ($trusted OR $matching) THEN TIMESTAMPDIFF(SECOND,t.task_start_time,t.task_end_time) END"
             : 'NULL';
         return [
+            'rawStart'=>isset($has['tasks.task_start_time'])?'t.task_start_time':'NULL',
             'reportSeconds'=>$seconds,
             'start'=>$verified ? 'IF(t.clock_verified,t.task_start_time,NULL)' : 'NULL',
             'end'=>$verified ? 'IF(t.clock_verified,t.task_end_time,NULL)' : 'NULL',
@@ -226,7 +246,8 @@ class ManagerReportsController {
             if ($includeSchedule) {
                 $scheduledStartExpr = $timing['scheduledStart'];
                 $scheduledEndExpr = $timing['scheduledEnd'];
-                $scheduleSelect = ",
+                $version=$this->hasColumn('tasks','timing_version')?'t.timing_version':'0';
+                $scheduleSelect = ", t.start_time,t.end_time,$version AS timing_version,
                 {$scheduledStartExpr} AS scheduled_start_time,
                 {$scheduledEndExpr} AS scheduled_end_time";
             }
@@ -249,7 +270,7 @@ class ManagerReportsController {
             } else {
                 $limitClause = $this->paginateClause($params);
             }
-            $durationExpr = $timing['duration'];
+            $durationExpr = 'FLOOR(('.$timing['reportSeconds'].')/60)';
             $sql = "SELECT DISTINCT
                 t.id AS task_id,
                 COALESCE(cd.name, 'N/A') AS candidate_name,
@@ -278,16 +299,23 @@ class ManagerReportsController {
                     )),2) AS average_score
                 " . $this->baseSelect() . "
                 WHERE {$where}
-                ORDER BY t.due_date DESC, t.id DESC" . $limitClause;
+                ORDER BY " . $this->reportOrder() . $limitClause;
             $stmt = $this->conn->prepare($sql);
             $this->bindListParams($stmt, $params);
             $stmt->execute();
             $rows = $stmt->fetchAll(PDO::FETCH_ASSOC);
             $rows = array_map(function (array $row) {
+                if (array_key_exists('scheduled_start_time',$row)) {
+                    [$row['scheduled_start_time'],$row['scheduled_end_time'],$row['estimated_schedule']]=TaskTiming::displaySchedule($row+[
+                        'scheduled_start_utc'=>$row['scheduled_start_time'],'scheduled_end_utc'=>$row['scheduled_end_time']]);
+                    unset($row['start_time'],$row['end_time']);
+                    $row['estimated_duration']=$row['duration']!==null && !$row['task_start_time'];
+                }
                 $row['est_time'] = $this->formatEasternFromUtc(isset($row['eastern_source_time']) ? (string)$row['eastern_source_time'] : null);
                 foreach (['assigned_at','task_start_time','task_end_time','feedback_date','scheduled_start_time','scheduled_end_time'] as $field) {
                     if (isset($row[$field])) $row[$field]=TaskTiming::eastern($row[$field]);
                 }
+                if (!empty($row['estimated_start'])) $row['est_time'].=' (estimated)';
                 unset($row['eastern_source_time']);
                 return $row;
             }, $rows);
@@ -374,7 +402,7 @@ class ManagerReportsController {
                 tf.created_at AS feedback_date, COALESCE(latest_task_comment.comment, '') AS comments
                 " . $this->baseSelect() . "
                 WHERE {$where}
-                ORDER BY t.due_date DESC, t.id DESC
+                ORDER BY " . $this->reportOrder(true) . "
                 LIMIT :offset, :limit";
             $stmt = $this->conn->prepare($sql);
             $this->bindListParams($stmt, $params);
@@ -402,10 +430,22 @@ class ManagerReportsController {
         }
     }
 
+    private const TECH_GROUPS = [
+        'completed'=>"LOWER(tsm.name)='completed'",
+        'success'=>"t.status_id = 8",
+        'rejected'=>"(t.status_id IN (5,6) OR LOWER(COALESCE(tsm.name,'')) IN ('rejected','cancelled','failed','no show','no-show'))"
+    ];
+
     public function techVsTasks(): void {
         try {
             $params = [];
             $where = $this->applyFilters($params) . ' AND ta.user_id IS NOT NULL';
+            $order=$_GET['sort'] ?? '';
+            $order=in_array($order,['technical_expert','total_completed_hours','completed_count','success_count','rejected_count','success_ratio'],true)
+                ? $order.(($_GET['direction'] ?? '')==='asc'?' ASC':' DESC') : 'success_ratio DESC, completed_count DESC';
+            $rejected=self::TECH_GROUPS['rejected'];
+            $success=self::TECH_GROUPS['success'];
+            if (isset(self::TECH_GROUPS[$_GET['status'] ?? ''])) $where.=' AND '.self::TECH_GROUPS[$_GET['status']];
             $timing = $this->timingExpressions();
             $seconds = $timing['reportSeconds'];
             $sql = "SELECT
@@ -417,13 +457,13 @@ class ManagerReportsController {
                 COUNT({$seconds}) AS timed_count,
                 COUNT(CASE WHEN {$timing['start']} IS NOT NULL THEN {$seconds} END) AS verified_count,
                 COUNT(DISTINCT CASE WHEN LOWER(tsm.name)='completed' THEN t.id END) AS completed_count,
-                SUM(CASE WHEN t.status_id = 8 THEN 1 ELSE 0 END) AS success_count,
-                SUM(CASE WHEN t.status_id IN (5,6) OR LOWER(COALESCE(tsm.name,'')) IN ('rejected','cancelled','failed','no show','no-show') THEN 1 ELSE 0 END) AS rejected_count,
-                ROUND((SUM(CASE WHEN t.status_id = 8 THEN 1 ELSE 0 END) / NULLIF(COUNT(DISTINCT t.id),0)) * 100,2) AS success_ratio
+                SUM(CASE WHEN {$success} THEN 1 ELSE 0 END) AS success_count,
+                SUM(CASE WHEN {$rejected} THEN 1 ELSE 0 END) AS rejected_count,
+                ROUND((SUM(CASE WHEN {$success} THEN 1 ELSE 0 END) / NULLIF(COUNT(DISTINCT t.id),0)) * 100,2) AS success_ratio
                 " . $this->baseSelect() . "
                 WHERE {$where}
                 GROUP BY ta.user_id, u.name
-                ORDER BY success_ratio DESC, completed_count DESC" . $this->paginateClause($params);
+                ORDER BY $order, ta.user_id" . $this->paginateClause($params);
             $stmt = $this->conn->prepare($sql);
             foreach ($params as $k => $v) {
                 $type = in_array($k, [':offset', ':limit', ':candidate_id', ':expert_id', ':task_type_id', ':client_id', ':company_id', ':status_id'], true) ? PDO::PARAM_INT : PDO::PARAM_STR;
@@ -458,17 +498,15 @@ class ManagerReportsController {
                 echo json_encode(['success' => false, 'message' => 'Invalid status filter']);
                 return;
             }
-            $fromDate = $request['from_date'] ?? null;
-            $toDate = $request['to_date'] ?? null;
             $limit = max(1, min(5000, (int)($request['limit'] ?? 1000)));
 
             $timing = $this->timingExpressions();
             $seconds = $timing['reportSeconds'];
 
-            $params = [':expert_id' => $expertId, ':limit' => $limit];
-            $where = ["ta.user_id = :expert_id"];
-            if ($status !== '') { $where[] = "LOWER(tsm.name) = :status"; $params[':status'] = $status; }
-            if (!empty($fromDate) && !empty($toDate)) { $where[] = "DATE(t.due_date) BETWEEN :from_date AND :to_date"; $params[':from_date'] = (string)$fromDate; $params[':to_date'] = (string)$toDate; }
+            $params = [':limit'=>$limit];
+            $where = [$this->applyFilters($params,$request)];
+            if ($status!=='') $where[]=self::TECH_GROUPS[$status];
+            if (isset(self::TECH_GROUPS[$request['group_filter'] ?? ''])) $where[]=self::TECH_GROUPS[$request['group_filter']];
 
             $sql = "SELECT DISTINCT
                 t.id AS task_id,
@@ -477,7 +515,8 @@ class ManagerReportsController {
                 COALESCE(tt.name, 'N/A') AS task_type,
                 COALESCE(tsm.name, 'N/A') AS task_status,
                 DATE(t.due_date) AS task_date,
-                COALESCE({$timing['start']},{$timing['scheduledStart']}) AS eastern_source_time,
+                COALESCE({$timing['start']},{$timing['rawStart']},{$timing['scheduledStart']}) AS eastern_source_time,
+                IF({$timing['start']} IS NULL AND {$timing['rawStart']} IS NOT NULL,1,0) AS estimated_start,
                 FLOOR(({$seconds})/60) AS duration,
                 IF({$timing['start']} IS NULL AND ({$seconds}) IS NOT NULL,1,0) AS estimated,
                 CASE
@@ -503,6 +542,7 @@ class ManagerReportsController {
                 foreach (['assigned_at','task_start_time','task_end_time','feedback_date','scheduled_start_time','scheduled_end_time'] as $field) {
                     if (isset($row[$field])) $row[$field]=TaskTiming::eastern($row[$field]);
                 }
+                if (!empty($row['estimated_start'])) $row['est_time'].=' (estimated)';
                 unset($row['eastern_source_time']);
                 return $row;
             }, $rows);

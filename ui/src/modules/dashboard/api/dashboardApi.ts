@@ -12,6 +12,7 @@ export type DashboardTask = {
   description?: string
   fileUrl?: string
   dueDate?: string
+  scheduleEt?: string; startEt?: string; endEt?: string; worked?: string; reason?: string
   startTime?: string
   endTime?: string
   supportType?: string
@@ -92,6 +93,8 @@ const normalizeTask = (task: Record<string, unknown>): DashboardTask => ({
   expertId: String(task.expertId ?? task.expert_id ?? task.assigned_to_id ?? '') || null,
   assignedToName: String(task.assigned_to_name ?? task.expert_name ?? task.assignedToName ?? ''),
   amount: asNumber(task.total_amount ?? task.amount),
+  scheduleEt: String(task.schedule_et ?? ''), startEt: String(task.start_et ?? ''), endEt: String(task.end_et ?? ''),
+  worked: String(task.worked ?? ''), reason: String(task.cancellation_reason ?? ''),
   duration: asNumber(task.duration),
   paymentStatus: String(task.payment_status ?? '').toLowerCase(),
   description: String(task.description ?? task.task_description ?? ''),

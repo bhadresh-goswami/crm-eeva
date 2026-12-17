@@ -1,4 +1,5 @@
 <?php
+require_once __DIR__.'/../services/TaskTiming.php';
 require_once __DIR__.'/../services/ReportWindow.php';
 
 require_once dirname(__DIR__) . "/config/database.php";
@@ -148,6 +149,11 @@ class DashboardController {
     public function tasksByStatus() {
         $db = new Database();
         $conn = $db->connect();
+        $cols=TaskTiming::columns($conn);
+        $extra='';
+        foreach (['task_start_time','task_end_time','duration','clock_verified','timing_version','scheduled_start_utc','scheduled_end_utc','cancellation_reason'] as $key) {
+            if (isset($cols[$key])) $extra.="t.$key, ";
+        }
         $assignmentOrderColumn = in_array('created_at', $this->getTableColumns($conn, 'task_assignments'), true)
             ? 'created_at'
             : 'id';
@@ -162,7 +168,7 @@ class DashboardController {
                 t.description,
                 t.due_date,
                 t.start_time,
-                t.end_time,
+                t.end_time, {$extra}
                 COALESCE(tt.name, '') as support_type,
 
                 COALESCE(cl.company_name, cl.name, '') as company_name,
@@ -214,7 +220,18 @@ class DashboardController {
         $tasks = $stmt->fetchAll(PDO::FETCH_ASSOC);
 
         foreach ($tasks as &$task) {
-            $task['short_description'] = substr(strip_tags($task['description']), 0, 80) . '...';
+            [$s,$e,$estimated]=TaskTiming::displaySchedule($task);
+            $task['schedule_et']=$s ? TaskTiming::eastern($s).($e?' → '.TaskTiming::eastern($e):'').($estimated?' (estimated)':'') : null;
+            $start=$task['task_start_time'] ?? null;
+            $end=$task['task_end_time'] ?? null;
+            $suffix=empty($task['clock_verified'])?' (estimated)':'';
+            $task['start_et']=$start?TaskTiming::eastern($start).$suffix:null;
+            $task['end_et']=$end?TaskTiming::eastern($end).$suffix:null;
+            $elapsed=TaskTiming::seconds($start,$end);
+            $task['worked']=$elapsed!==null && (!$suffix || (isset($task['duration']) && intdiv($elapsed,60)==$task['duration']))
+                ? sprintf('%02d:%02d:%02d',intdiv($elapsed,3600),intdiv($elapsed,60)%60,$elapsed%60).$suffix : null;
+            unset($task['task_start_time'],$task['task_end_time'],$task['scheduled_start_utc'],$task['scheduled_end_utc']);
+            $task['short_description'] = mb_substr(strip_tags($task['description'] ?? ''), 0, 80) . '...';
         }
 
         error_log("[DashboardController::tasksByStatus] input_status={$status}; input_date={$date}; rows=" . count($tasks));

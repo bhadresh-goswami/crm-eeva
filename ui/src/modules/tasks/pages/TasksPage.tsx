@@ -306,6 +306,7 @@ const TasksPage = () => {
   const [isSubmitting, setIsSubmitting] = useState(false)
   const [descriptionPreview, setDescriptionPreview] = useState<string | null>(null)
 
+  const [reasonText,setReasonText] = useState('')
   const [deleteTarget, setDeleteTarget] = useState<TaskRecord | null>(null)
   const [actionTaskId, setActionTaskId] = useState<number | null>(null)
   const [selectedTaskIds, setSelectedTaskIds] = useState<number[]>([])
@@ -625,7 +626,7 @@ const TasksPage = () => {
     setActionTaskId(deleteTarget.id)
     setError(null)
     try {
-      await cancelTask(deleteTarget.id)
+      await cancelTask(deleteTarget.id,reasonText.trim())
       setDeleteTarget(null)
       showSuccess('Task cancelled successfully.')
       await loadPage()
@@ -930,7 +931,7 @@ const TasksPage = () => {
                         <div className="roles-table__actions users-actions">
                           <button className="task-action" aria-label="View task details" title="View details" onClick={() => openDetails(task)}><BsEye /></button>
                           <button className="task-action" title="Edit" disabled={!canManage} onClick={() => void openEdit(task)}><BsPencil /></button>
-                          <button className="button users-icon-btn action-btn button--danger" title="Cancel" disabled={!canManage} onClick={() => setDeleteTarget(task)}>🗑</button>
+                          <button className="button users-icon-btn action-btn button--danger" title="Cancel" disabled={!canManage} onClick={() => {setReasonText(''); setDeleteTarget(task)}}>🗑</button>
                           <button
                             className="button users-icon-btn action-btn"
                             title={
@@ -1146,7 +1147,7 @@ const TasksPage = () => {
       ) : null}
 
       {deleteTarget ? (
-        <div className="modal-overlay"><div className="modal-card"><h3 className="modal-title">Cancel Task?</h3><p className="card-text"><strong>TAS-{deleteTarget.id}</strong> will be moved to Cancelled.</p><p className="card-text">This action may affect assignment and reporting.</p><div className="modal-actions"><button className="button" onClick={() => setDeleteTarget(null)}>Cancel</button><button className="button button--danger" onClick={() => void handleDelete()} disabled={actionTaskId === deleteTarget.id}>{actionTaskId === deleteTarget.id ? 'Cancelling...' : 'Cancel Task'}</button></div></div></div>
+        <div className="modal-overlay"><div className="modal-card"><h3 className="modal-title">Cancel Task?</h3><p className="card-text"><strong>TAS-{deleteTarget.id}</strong> will be moved to Cancelled.</p><p className="card-text">This action may affect assignment and reporting.</p><label>Cancellation reason<textarea className="form-control" maxLength={500} value={reasonText} onChange={e=>setReasonText(e.target.value)}/></label><div className="modal-actions"><button className="button" onClick={() => setDeleteTarget(null)}>Cancel</button><button className="button button--danger" onClick={() => void handleDelete()} disabled={actionTaskId === deleteTarget.id}>{actionTaskId === deleteTarget.id ? 'Cancelling...' : 'Cancel Task'}</button></div></div></div>
       ) : null}
 
       <AssignTaskModal

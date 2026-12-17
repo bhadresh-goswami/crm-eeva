@@ -54,3 +54,13 @@ checkTiming(TaskTiming::legacyDeadline('2026-12-16','09:00','09:45',''),null);
 checkTiming(TaskTiming::legacyDeadline('2026-12-16','23:45','00:30','America/New_York'),strtotime('2026-12-17 05:30 UTC'));
 checkTiming(TaskTiming::legacyDeadline('2026-12-16','23:45','00:30','Asia/Kolkata'),strtotime('2026-12-16 19:00 UTC'));
 checkTiming(TaskTiming::legacyDeadline('2026-11-01','00:30','01:30','America/New_York'),null);
+
+$previousZone=getenv('CRM_LEGACY_SCHEDULE_ZONE');
+putenv('CRM_LEGACY_SCHEDULE_ZONE=Asia/Kolkata');
+$legacy=['due_date'=>'2026-12-16','start_time'=>'23:30:00','end_time'=>'00:15:00','timing_version'=>0];
+checkTiming(TaskTiming::displaySchedule($legacy),['2026-12-16 18:00:00','2026-12-16 18:45:00',true]);
+checkTiming(TaskTiming::displaySchedule(['scheduled_start_utc'=>'2026-12-16 03:00:00']+$legacy),
+    ['2026-12-16 03:00:00',null,false]);
+checkTiming(TaskTiming::displaySchedule(['due_date'=>null]+$legacy),[null,null,false]);
+checkTiming(TaskTiming::displaySchedule(['timing_version'=>1]+$legacy),[null,null,false]);
+putenv($previousZone===false?'CRM_LEGACY_SCHEDULE_ZONE':'CRM_LEGACY_SCHEDULE_ZONE='.$previousZone);

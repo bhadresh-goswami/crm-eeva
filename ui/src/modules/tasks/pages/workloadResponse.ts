@@ -7,6 +7,9 @@ export type WorkloadCounts = {
   completedTasks: number
   overdueTasks: number
   totalActiveTasks: number
+  workedSeconds?: number
+  timedTasks?: number
+  verifiedTasks?: number
   totalWorkMinutes: number
 }
 
@@ -41,6 +44,9 @@ export function readWorkload(payload: unknown, requested: {from:string;to:string
       if (typeof value !== 'number' && !(typeof value === 'string' && /^\d+$/.test(value))) return null
       if (!Number.isSafeInteger(Number(value)) || Number(value)<0) return null
       row[key]=Number(value)
+    }
+    for (const key of ['workedSeconds','timedTasks','verifiedTasks'] as const) {
+      if (Number.isSafeInteger(item[key]) && item[key]>=0) row[key]=item[key]
     }
     rows.push(row)
   }

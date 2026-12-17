@@ -9,7 +9,6 @@ import {
   type TechVsTaskDetailRow,
   type TechVsTasksSummaryRow,
 } from '../api/tasksApi'
-import { getClients } from '../../clients/api/clientsApi'
 
 type SelectOption = {
   id: number | string
@@ -68,11 +67,16 @@ const TechVsTasksReport = () => {
   const [sortDirection, setSortDirection] = useState<SortDirection>('desc')
 
   const [failed, setFailed] = useState(false)
-  const loadSummary = async () => {
+  const [applied,setApplied]=useState(filters)
+  const [order,setOrder]=useState({sort:'',direction:'desc'})
+  const [detailError,setDetailError]=useState(false)
+  const refreshSummary = async (query:ReportFilters, ordering=order) => {
     setFailed(false)
     setLoading(true)
     try {
-      setRows(await getTechVsTasksSummary(filters))
+      setRows(await getTechVsTasksSummary({...query,...ordering}))
+      setApplied(query)
+      setOrder(ordering)
       setLastUpdated(new Date())
     } catch {
       setRows([])
@@ -83,9 +87,10 @@ const TechVsTasksReport = () => {
     }
   }
 
+  const loadSummary = () => refreshSummary({...filters,page:1})
   useEffect(() => {
-    void Promise.all([getTaskFilterOptions(), getClients()])
-      .then(([d, c]) => setOptions({ ...d, clients: c.map((x) => ({ id: x.id, name: x.company_name })) }))
+    void getTaskFilterOptions(true)
+      .then(d => setOptions({ ...d, clients: d.companies }))
       .catch(() => {})
     const initial = window.setTimeout(() => void loadSummary(), 0)
     return () => window.clearTimeout(initial)
@@ -100,20 +105,20 @@ const TechVsTasksReport = () => {
     setDetailRows([])
     setDetailLoading(true)
 
+    setDetailError(false)
     const payload = {
+      ...applied, group_filter:applied.status,
       expert_id: expertId,
       expert_name: expertName,
       status,
-      from_date: filters.from_date || '',
-      to_date: filters.to_date || '',
-      limit: 1000,
+      limit: 5000,
     }
 
     try {
       const response = await getTechVsTaskDetails(payload)
       setDetailRows(Array.isArray(response) ? response : [])
     } catch {
-      // The API client already shows the error. The next selection can retry.
+      setDetailError(true)
     } finally {
       setDetailLoading(false)
     }
@@ -154,6 +159,7 @@ const TechVsTasksReport = () => {
   }, [sortedDetailRows, detailPage])
 
   const onSort = (key: SortableKey) => {
+    setDetailPage(1)
     if (sortBy === key) {
       setSortDirection((prev) => (prev === 'asc' ? 'desc' : 'asc'))
       return
@@ -176,19 +182,25 @@ const TechVsTasksReport = () => {
       <div className="col-12 col-sm-6 col-lg-3"><label className="form-label">Technical Expert</label><select className="form-select" value={filters.expert_id} onChange={(e) => setFilters((p) => ({ ...p, expert_id: e.target.value }))}><option value="">All Technical Expert</option>{options.assignees.map((o) => <option key={o.id} value={o.id}>{o.name}</option>)}</select></div>
       <div className="col-12 col-sm-6 col-lg-3"><label className="form-label">Task Type</label><select className="form-select" value={filters.task_type_id} onChange={(e) => setFilters((p) => ({ ...p, task_type_id: e.target.value }))}><option value="">All Task Type</option>{options.task_types.map((o) => <option key={o.id} value={o.id}>{taskTypeLabel(o.name, o.id)}</option>)}</select></div>
       <div className="col-12 col-sm-6 col-lg-3"><label className="form-label">Client Company</label><select className="form-select" value={filters.client_id} onChange={(e) => setFilters((p) => ({ ...p, client_id: e.target.value }))}><option value="">All Client Company</option>{options.clients.map((o) => <option key={o.id} value={o.id}>{o.name}</option>)}</select></div>
-      <div className="col-12 col-sm-6 col-lg-3"><label className="form-label">Status</label><select className="form-select" value={filters.status} onChange={(e) => setFilters((p) => ({ ...p, status: e.target.value }))}><option value="">All Status</option></select></div>
+      <div className="col-12 col-sm-6 col-lg-3"><label className="form-label">Status</label><select className="form-select" value={filters.status} onChange={(e) => setFilters((p) => ({ ...p, status: e.target.value }))}><option value="">All Status</option><option value="completed">Completed</option><option value="success">Success</option><option value="rejected">Rejected</option></select></div>
       <div className="col-12 col-sm-6 col-lg-3"><label className="form-label">From Date</label><input type="date" className="form-control" value={filters.from_date} onChange={(e) => setFilters((p) => ({ ...p, from_date: e.target.value }))}/></div>
       <div className="col-12 col-sm-6 col-lg-3"><label className="form-label">To Date</label><input type="date" className="form-control" value={filters.to_date} onChange={(e) => setFilters((p) => ({ ...p, to_date: e.target.value }))}/></div>
-      <div className="col-12 d-flex gap-2 justify-content-end mt-2"><button className="btn btn-primary btn-sm" onClick={loadSummary}>Apply Filter</button><button className="btn btn-outline-secondary btn-sm" onClick={() => setFilters({ candidate_id: '', expert_id: '', task_type_id: '', client_id: '', status: '', from_date: fromDateDefault, to_date: toDateDefault, limit: 10, page: 1 })}>Reset</button></div>
+      <div className="col-12 d-flex gap-2 justify-content-end mt-2"><button className="btn btn-primary btn-sm" onClick={loadSummary}>Apply Filter</button><button className="btn btn-outline-secondary btn-sm" onClick={() => { const defaults={ candidate_id: '', expert_id: '', task_type_id: '', client_id: '', status: '', from_date: fromDateDefault, to_date: toDateDefault, limit: 10, page: 1 }; setFilters(defaults); void refreshSummary(defaults,{sort:"",direction:"desc"}) }}>Reset</button></div>
     </div></div>
     {failed ? <div role="alert" className="alert alert-danger">Unable to load Tech Vs Tasks. <button className="btn btn-link" onClick={loadSummary}>Retry</button></div> : <>
     {cards.completed > 0 && <p className="alert alert-info">{rows.some(r=>r.timed_count == null)
       ? 'Hours may be partial. Update the reports API to see coverage.'
       : <>Hours on this page include {cards.verified} verified and {cards.timed - cards.verified} estimated tasks. {cards.completed - cards.timed} excluded. Estimates require recorded start and end times that match stored whole minutes.</>}</p>}
     <div className="metric-grid">{[{l:'Completed hours on page',v:cards.completed && !rows.some(r=>r.total_completed_hours != null) ? 'No timed tasks' : cards.totalHours.toFixed(2)},{l:'Completed Tasks',v:cards.completed},{l:'Success Tasks',v:cards.success},{l:'Rejected Tasks',v:cards.rejected},{l:'Success Ratio',v:`${cards.ratio}%`}].map((c)=><div key={c.l} className="card"><div className="metric-card__title">{c.l}</div><div className="metric-card__value">{c.v}</div></div>)}</div>
-    <div className="table-card"><div className="d-flex justify-content-end align-items-center gap-2 p-2"><small className="text-muted">Rows:</small><select className="form-select form-select-sm" style={{ width: 90 }} value={String(filters.limit)} onChange={(e) => setFilters((p) => ({ ...p, limit: Number(e.target.value), page: 1 }))}><option value="10">10</option><option value="50">50</option><option value="100">100</option><option value="200">200</option></select><button className="btn btn-primary btn-sm" onClick={loadSummary}>Apply</button></div><div className="table-wrapper manager-reports-table__wrapper"><table className="table table-hover table-bordered align-middle manager-reports-table mb-0"><thead><tr><th>Technical Expert</th><th className="text-center">Total Completed Hrs</th><th className="text-center">Completed</th><th className="text-center">Success</th><th className="text-center">Rejected</th><th className="text-center">Success %</th></tr></thead><tbody>{loading ? <tr><td colSpan={6} className="text-center">Loading...</td></tr> : rows.length===0 ? <tr><td colSpan={6} className="text-center">No records found for selected filters.</td></tr> : rows.map((r) => <tr key={r.expert_id}><td>{r.technical_expert}</td><td className="text-center">{r.total_completed_hours == null ? (r.completed_count ? 'No timed tasks' : '0.00') : r.total_completed_hours.toFixed(2)}
+    <div className="table-card"><div className="d-flex justify-content-end align-items-center gap-2 p-2"><small className="text-muted">Rows:</small><select className="form-select form-select-sm" style={{ width: 90 }} value={String(filters.limit)} onChange={(e) => setFilters((p) => ({ ...p, limit: Number(e.target.value), page: 1 }))}><option value="10">10</option><option value="50">50</option><option value="100">100</option><option value="200">200</option></select><button className="btn btn-primary btn-sm" onClick={loadSummary}>Apply</button></div><div className="table-wrapper manager-reports-table__wrapper"><table className="table table-hover table-bordered align-middle manager-reports-table mb-0"><thead><tr>{[['technical_expert','Technical Expert'],['total_completed_hours','Total Completed Hrs'],['completed_count','Completed'],['success_count','Success'],['rejected_count','Rejected'],['success_ratio','Success %']].map(([sort,label])=>
+      <th key={sort}><button type="button" className="manager-sort" disabled={loading} onClick={()=>void refreshSummary({...applied,page:1},{sort,direction:order.sort===sort && order.direction==='asc'?'desc':'asc'})}>{label} {order.sort===sort?(order.direction==='asc'?'↑':'↓'):'↕'}</button></th>) }</tr></thead><tbody>{loading ? <tr><td colSpan={6} className="text-center">Loading...</td></tr> : rows.length===0 ? <tr><td colSpan={6} className="text-center">No records found for selected filters.</td></tr> : rows.map((r) => <tr key={r.expert_id}><td>{r.technical_expert}</td><td className="text-center">{r.total_completed_hours == null ? (r.completed_count ? 'No timed tasks' : '0.00') : r.total_completed_hours.toFixed(2)}
         {r.timed_count != null && r.completed_count > 0 && <small className="d-block text-muted">{r.timed_count}/{r.completed_count} timed · {r.timed_count - Number(r.verified_count)} estimated</small>}</td><td className="text-center"><button type="button" className="badge bg-primary-subtle text-primary border-0" style={{ cursor: 'pointer', transition: 'transform 0.15s ease, opacity 0.15s ease' }} onMouseEnter={(e) => { e.currentTarget.style.opacity = '0.85'; e.currentTarget.style.transform = 'scale(1.05)' }} onMouseLeave={(e) => { e.currentTarget.style.opacity = '1'; e.currentTarget.style.transform = 'scale(1)' }} title="View completed tasks" onClick={() => handleOpenTaskDetails(r.expert_id, r.technical_expert, 'completed')}>{r.completed_count}</button></td><td className="text-center"><button type="button" className="badge bg-success-subtle text-success border-0" style={{ cursor: 'pointer', transition: 'transform 0.15s ease, opacity 0.15s ease' }} onMouseEnter={(e) => { e.currentTarget.style.opacity = '0.85'; e.currentTarget.style.transform = 'scale(1.05)' }} onMouseLeave={(e) => { e.currentTarget.style.opacity = '1'; e.currentTarget.style.transform = 'scale(1)' }} title="View success tasks" onClick={() => handleOpenTaskDetails(r.expert_id, r.technical_expert, 'success')}>{r.success_count}</button></td><td className="text-center"><button type="button" className="badge bg-danger-subtle text-danger border-0" style={{ cursor: 'pointer', transition: 'transform 0.15s ease, opacity 0.15s ease' }} onMouseEnter={(e) => { e.currentTarget.style.opacity = '0.85'; e.currentTarget.style.transform = 'scale(1.05)' }} onMouseLeave={(e) => { e.currentTarget.style.opacity = '1'; e.currentTarget.style.transform = 'scale(1)' }} title="View rejected tasks" onClick={() => handleOpenTaskDetails(r.expert_id, r.technical_expert, 'rejected')}>{r.rejected_count}</button></td><td className="text-center fw-semibold">{Math.round(Number(r.success_ratio))}%</td></tr>)}</tbody></table></div></div>
 
+    <div className="d-flex gap-3 justify-content-end">
+      <button disabled={loading||applied.page<=1} onClick={()=>void refreshSummary({...applied,page:applied.page-1})}>Previous</button>
+      Page {applied.page}
+      <button disabled={loading||rows.length<applied.limit} onClick={()=>void refreshSummary({...applied,page:applied.page+1})}>Next</button>
+    </div>
     </>}
     {selected ? <>
       <div className="modal-backdrop fade show" onClick={() => setSelected(null)} />
@@ -197,7 +209,7 @@ const TechVsTasksReport = () => {
           <div className="modal-content">
             <div className="modal-header"><h5 className="modal-title">{`${selected.technical_expert || 'Technical Expert'} - ${selectedStatus ? `${selectedStatus.charAt(0).toUpperCase()}${selectedStatus.slice(1)}` : 'Task'} Tasks`}</h5><button className="btn-close" onClick={() => setSelected(null)} /></div>
             <div className="modal-body">
-              <div className="table-responsive"><table className="table table-hover table-bordered align-middle table-sm"><thead className="table-light"><tr><th>{renderSortHeader('Task ID', 'task_id')}</th><th>{renderSortHeader('Candidate Name', 'candidate_name')}</th><th>{renderSortHeader('Client Company', 'client_company')}</th><th>{renderSortHeader('Task Type', 'task_type')}</th><th>{renderSortHeader('Status', 'status')}</th><th>{renderSortHeader('Task Date', 'task_date')}</th><th>{renderSortHeader('ET Time', 'est_time')}</th><th>{renderSortHeader('Minutes', 'duration')}</th><th>{renderSortHeader('Feedback Status', 'feedback_status')}</th><th>{renderSortHeader('Average Score', 'average_score')}</th><th>{renderSortHeader('Assigned By', 'assigned_by')}</th></tr></thead><tbody>{detailLoading ? <tr><td colSpan={11} className="text-center">Loading...</td></tr> : pagedDetailRows.length === 0 ? <tr><td colSpan={11} className="text-center">No {selectedStatus || ''} tasks found</td></tr> : pagedDetailRows.map((r) => <tr key={r.task_id}><td>{r.task_id}</td><td>{r.candidate_name}</td><td>{r.client_company}</td><td>{taskTypeLabel(r.task_type)}</td><td>{r.status}</td><td>{r.task_date}</td><td>{r.est_time}</td><td>{r.duration ?? '—'}{r.estimated && ' (estimated)'}</td><td>{r.feedback_status}</td><td>{r.average_score ?? '--'}</td><td>{r.assigned_by}</td></tr>)}</tbody></table></div>
+              <div className="table-responsive"><table className="table table-hover table-bordered align-middle table-sm"><thead className="table-light"><tr><th>{renderSortHeader('Task ID', 'task_id')}</th><th>{renderSortHeader('Candidate Name', 'candidate_name')}</th><th>{renderSortHeader('Client Company', 'client_company')}</th><th>{renderSortHeader('Task Type', 'task_type')}</th><th>{renderSortHeader('Status', 'status')}</th><th>{renderSortHeader('Task Date', 'task_date')}</th><th>{renderSortHeader('ET Time', 'est_time')}</th><th>{renderSortHeader('Minutes', 'duration')}</th><th>{renderSortHeader('Feedback Status', 'feedback_status')}</th><th>{renderSortHeader('Average Score', 'average_score')}</th><th>{renderSortHeader('Assigned By', 'assigned_by')}</th></tr></thead><tbody>{detailLoading ? <tr><td colSpan={11} className="text-center">Loading...</td></tr> : detailError ? <tr><td colSpan={11}>Unable to load details. Close and retry.</td></tr> : pagedDetailRows.length === 0 ? <tr><td colSpan={11} className="text-center">No {selectedStatus || ''} tasks found</td></tr> : pagedDetailRows.map((r) => <tr key={r.task_id}><td>{r.task_id}</td><td>{r.candidate_name}</td><td>{r.client_company}</td><td>{taskTypeLabel(r.task_type)}</td><td>{r.status}</td><td>{r.task_date}</td><td>{r.est_time}</td><td>{r.duration ?? '—'}{r.estimated && ' (estimated)'}</td><td>{r.feedback_status}</td><td>{r.average_score ?? '--'}</td><td>{r.assigned_by}</td></tr>)}</tbody></table></div>
               {!detailLoading && sortedDetailRows.length > 0 ? <div className="d-flex justify-content-between align-items-center mt-3"><small className="text-muted">Page {detailPage} of {totalDetailPages}</small><div className="d-flex gap-2"><button className="btn btn-outline-secondary btn-sm" disabled={detailPage <= 1} onClick={() => setDetailPage((p) => Math.max(1, p - 1))}>Previous</button><button className="btn btn-outline-secondary btn-sm" disabled={detailPage >= totalDetailPages} onClick={() => setDetailPage((p) => Math.min(totalDetailPages, p + 1))}>Next</button></div></div> : null}
             </div>
           </div>
