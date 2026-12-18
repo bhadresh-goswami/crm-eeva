@@ -24,7 +24,7 @@ class FeedbackService {
 
     public function formatFeedback(array $feedback): array {
         $taskType = (string)($feedback['task_type'] ?? '');
-        $key = $this->normalizeTaskType($taskType, isset($feedback['task_type_id']) ? (int)$feedback['task_type_id'] : null);
+        $key = $feedback['feedback_template_key'] ?? $this->normalizeTaskType($taskType, isset($feedback['task_type_id']) ? (int)$feedback['task_type_id'] : null);
         if (!isset($this->config[$key])) {
             $feedback['visible_fields'] = [];
             return $feedback;
@@ -40,6 +40,7 @@ class FeedbackService {
                 'type' => $definition['type'],
                 'required' => (bool)($definition['required'] ?? false),
                 'storage' => $definition['storage'] ?? 'column',
+                'section' => $definition['section'] ?? null,
             ];
             if (isset($definition['min'], $definition['max'])) {
                 $visibleDefinitions[$name]['min'] = $definition['min'];
@@ -86,7 +87,7 @@ class FeedbackService {
     }
 
     public function configurationFor(string $taskType): array {
-        $key = $this->normalizeTaskType($taskType);
+        $key = isset($this->config[$taskType]) ? $taskType : $this->normalizeTaskType($taskType);
         if (!isset($this->config[$key])) {
             throw new InvalidArgumentException("Feedback is not configured for task type: {$taskType}");
         }

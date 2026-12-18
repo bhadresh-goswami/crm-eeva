@@ -19,7 +19,7 @@ class FeedbackRepository {
     public function getTaskContext(int $taskId, bool $forUpdate = false): ?array {
         $sql = "
             SELECT
-                t.id AS task_id,
+                t.id AS task_id, fmt.template_key,
                 COALESCE(ts.name, '') AS status_name,
                 tt.id AS task_type_id, COALESCE(tt.name, '') AS task_type,
                 (
@@ -32,6 +32,7 @@ class FeedbackRepository {
             FROM tasks t
             LEFT JOIN task_status_master ts ON ts.id = t.status_id
             LEFT JOIN task_types tt ON tt.id = t.task_type_id
+            LEFT JOIN task_type_feedback_templates fmt ON fmt.task_type_id=t.task_type_id
             WHERE t.id = ?
             LIMIT 1
         ";
@@ -152,7 +153,8 @@ class FeedbackRepository {
             LEFT JOIN task_status_master ts ON ts.id = t.status_id
             LEFT JOIN task_assignments ta ON ta.task_id = t.id AND ta.is_active = 1
             LEFT JOIN users u ON u.id = ta.user_id
-            WHERE " . FeedbackEligibility::sql('tt.name', 'ts.name') . "
+            WHERE LOWER(TRIM(ts.name))='completed' AND
+                (tf.feedback_template_key IS NOT NULL OR (" . FeedbackEligibility::sql('tt.name', 'ts.name') . "))
         ";
         $params = [];
         if (self::isExpertRole($role)) {

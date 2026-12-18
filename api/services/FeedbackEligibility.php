@@ -29,9 +29,12 @@ class FeedbackEligibility {
     }
 
     public static function sql(string $taskTypeExpression = 'tt.name', string $statusExpression = 'ts.name', string $taskTypeIdExpression = 'tt.id'): string {
-        $types = implode(', ', array_map(static fn (string $type): string => "'" . str_replace("'", "''", $type) . "'", self::REQUIRED_TYPES));
-        $ids = implode(', ', array_keys(require dirname(__DIR__) . '/config/task_type_renames.php'));
-        return "LOWER(TRIM(COALESCE({$statusExpression}, ''))) = 'completed' AND ({$taskTypeIdExpression} IN ({$ids}) OR LOWER(TRIM(COALESCE({$taskTypeExpression}, ''))) IN ({$types}))";
+        $keys = array_keys(require dirname(__DIR__) . '/config/feedback.php');
+        $types = implode(', ', array_map(static fn ($key) => "'" . str_replace("'", "''", $key) . "'", $keys));
+        return "LOWER(TRIM({$statusExpression})) = 'completed' AND EXISTS (
+            SELECT 1 FROM task_type_feedback_templates fmt
+            WHERE fmt.task_type_id = {$taskTypeIdExpression} AND fmt.template_key IN ({$types})
+        )";
     }
 
     private static function normalize(string $value): string {

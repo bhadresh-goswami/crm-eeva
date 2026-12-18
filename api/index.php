@@ -390,6 +390,15 @@ elseif ($uri === "/expert/tasks/end" && $method === "POST") {
     $expertUserId = is_array($user) ? ($user['id'] ?? null) : ($user->id ?? null);
     (new TaskController())->endTask($expertUserId);
 }
+elseif ($uri === "/admin/feedback-templates" && in_array($method, ['GET','POST'], true)) {
+    authorize($user, ['admin']);
+    (new FeedbackController())->templates($method);
+}
+elseif (preg_match('#^/feedback/(\d+)/configuration$#', $uri, $matches) && $method === "GET") {
+    authorize($user,['admin','manager','coordinator','expert','technical expert','expertlead','technical lead']);
+    $actor = (array)$user;
+    (new FeedbackController())->configuration((int)$matches[1], (int)$actor['id'], $actor['role']);
+}
 elseif ($uri === "/feedback" && $method === "POST") {
     authorize($user,['admin','manager','coordinator','expert','technical expert','expertlead','technical lead']);
     $actorUserId = is_array($user) ? ($user['id'] ?? null) : ($user->id ?? null);

@@ -1,3 +1,4 @@
+import FeedbackTemplates from './FeedbackTemplates'
 import { easternDate } from '../../../utils/timezone'
 import { useEffect, useMemo, useState } from 'react'
 import AnimatedModal from '../../../shared/components/AnimatedModal'
@@ -690,6 +691,7 @@ const RoleDashboard = ({ roleLabel, mode }: RoleDashboardProps) => {
         </div>
       </AnimatedModal>
 
+      {mode === 'admin' && <FeedbackTemplates />}
     </PageContainer>
   )
 }

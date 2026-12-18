@@ -17,7 +17,7 @@ import {
   createFeedback,
   FEEDBACK_SUBMITTED_EVENT,
   getFeedbackByTaskId,
-  getFeedbackConfiguration,
+  getFeedbackConfiguration, loadFeedbackTemplate,
   type FeedbackFieldConfiguration,
   type FeedbackPayload,
   type FeedbackRecord,
@@ -92,23 +92,20 @@ const FeedbackModal = ({ open, mode, taskId, taskType = '', onClose, onSubmitted
     setOverall(null)
     setSubmitted(false)
     setDetailRecord({})
-    if (mode === 'ADD') {
-      const nextType = taskType.trim()
-      setResolvedTaskType(nextType)
-      setConfiguration(getFeedbackConfiguration(nextType))
-      setForm({})
-      return
-    }
-
+    let cancelled = false
+    setConfiguration({})
+    setResolvedTaskType(taskType)
+    setForm({})
     const load = async () => {
       setLoading(true)
       try {
-        const data = await getFeedbackByTaskId(taskId)
+        const data = mode === 'ADD' ? await loadFeedbackTemplate(taskId) : await getFeedbackByTaskId(taskId)
+        if (cancelled) return
         const nextType = String(data?.task_type ?? taskType).trim()
         const custom = data?.custom_fields && typeof data.custom_fields === 'object' && !Array.isArray(data.custom_fields)
           ? data.custom_fields as FeedbackRecord
           : {}
-        const fields = getFeedbackConfiguration(nextType, data?.visible_fields)
+        const fields = getFeedbackConfiguration(data?.visible_fields)
         Object.keys(custom).forEach((name) => {
           if (fields[name]) fields[name] = { ...fields[name], storage: 'custom' }
         })
@@ -121,13 +118,14 @@ const FeedbackModal = ({ open, mode, taskId, taskType = '', onClose, onSubmitted
           return [name, (value ?? '') as FeedbackValue]
         })))
       } catch (e) {
-        setError(e instanceof Error ? e.message : 'Failed to fetch feedback')
+        if (!cancelled) setError(e instanceof Error ? e.message : 'Failed to fetch feedback')
       } finally {
-        setLoading(false)
+        if (!cancelled) setLoading(false)
       }
     }
 
     void load()
+    return () => { cancelled = true }
   }, [open, taskId, mode, taskType])
 
   const sections = useMemo(() => Object.entries(configuration).reduce<Record<string, Array<[string, FeedbackFieldConfiguration[string]]>>>((groups, entry) => {
@@ -170,7 +168,7 @@ const FeedbackModal = ({ open, mode, taskId, taskType = '', onClose, onSubmitted
     setValidation(errors)
     if (Object.keys(errors).length > 0) return
 
-    const payload: FeedbackPayload = { task_id: taskId }
+    const payload: FeedbackPayload = { task_id: taskId, template_key: String(detailRecord.template_key) }
     const customFields: Record<string, FeedbackValue> = {}
     Object.entries(configuration).forEach(([name, field]) => {
       const value = form[name]
@@ -297,7 +295,7 @@ const FeedbackModal = ({ open, mode, taskId, taskType = '', onClose, onSubmitted
             {error ? <div className="alert alert-danger py-2">{error}</div> : null}
             {submitted ? <div className="feedback-success" role="status"><div className="feedback-success-icon"><FiCheck aria-hidden="true" /></div><span className="feedback-eyebrow">Evaluation complete</span><h3>Feedback Submitted Successfully</h3><p>Thank you! Your thoughtful evaluation will help improve candidate success.</p><button type="button" className="btn btn-primary px-4" onClick={onClose}>Done</button></div> : null}
             {loading && Object.keys(configuration).length === 0 ? <div className="text-center py-5"><div className="spinner-border text-primary" /><p className="text-muted mt-2 mb-0">Loading feedback…</p></div> : null}
-            {!submitted && !loading && Object.keys(configuration).length === 0 ? <div className="alert alert-warning mb-0">Feedback configuration is unavailable for this task type.</div> : null}
+            {!error && !submitted && !loading && Object.keys(configuration).length === 0 ? <div className="alert alert-warning mb-0">No feedback fields for TAS-{taskId} ({resolvedTaskType}). Ask an administrator to check the template.</div> : null}
             {!submitted && readOnly && !loading ? <FeedbackDetailsContent data={{ ...detailRecord, ...form, task_type_name: resolvedTaskType, overall }} /> : null}
             {!submitted && !readOnly ? <div className="row g-4">
             <div className={readOnly ? 'col-12' : 'col-12 col-lg-8'}><div className="d-flex flex-column gap-3">

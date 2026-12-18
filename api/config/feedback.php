@@ -24,14 +24,14 @@ return [
     'interview support' => [
         'name' => 'Interview Support',
         'fields' => [
-            'company_name' => ['label' => 'Company Name', 'type' => 'text', 'storage' => 'column', 'required' => true],
-            'interviewer_name' => ['label' => 'Interviewer Name', 'type' => 'text', 'storage' => 'column', 'required' => true],
-            'interview_round' => ['label' => 'Interview Round', 'type' => 'text', 'storage' => 'column'],
+            'company_name' => ['label' => 'Company Name', 'section'=>'Interview Details', 'type' => 'text', 'storage' => 'column', 'required' => true],
+            'interviewer_name' => ['label' => 'Interviewer Name', 'section'=>'Interview Details', 'type' => 'text', 'storage' => 'column', 'required' => true],
+            'interview_round' => ['label' => 'Interview Round', 'section'=>'Interview Details', 'type' => 'text', 'storage' => 'column'],
             'communication' => $rating('Communication'),
             'technical' => $rating('Technical'),
             'confidence' => $rating('Confidence'),
             'project_explanation' => $rating('Project Explanation'),
-            'read_proper' => ['label' => 'Read Proper', 'type' => 'text', 'storage' => 'column'],
+            'read_proper' => ['label' => 'Read Proper', 'type' => 'select', 'options' => ['Yes','No'], 'storage' => 'column'],
         ] + $additionalFields,
         'overall_fields' => ['communication', 'technical', 'confidence', 'project_explanation'],
     ],

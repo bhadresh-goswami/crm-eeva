@@ -151,4 +151,13 @@ try {
     assertSameValue(true, str_contains($e->getMessage(), 'Role Alignment is required'), 'Validation identifies visible missing field');
 }
 
+$saved = $service->formatFeedback([
+    'task_type_id' => 1, 'task_type' => 'Renamed', 'feedback_template_key' => 'jdc',
+    'custom_fields' => ['jd_understanding' => 4, 'role_alignment' => 5],
+]);
+assertSameValue('JDC', $saved['task_type'], 'Saved template wins after reassignment');
+assertSameValue(4, $saved['custom_fields']['jd_understanding'], 'Saved ratings survive reassignment');
+assertSameValue(true, str_contains(FeedbackEligibility::sql(), 'fmt.task_type_id = tt.id'), 'Pending reports consult the type ID mapping');
+assertSameValue(false, str_contains(FeedbackEligibility::sql(), 'tt.name'), 'Task labels do not determine eligibility');
+
 echo "FeedbackService tests passed\n";

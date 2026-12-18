@@ -10,6 +10,62 @@ require_once dirname(__DIR__) . "/services/FeedbackEligibility.php";
 
 class FeedbackController {
 
+    private function error(int $status, string $message): void {
+        http_response_code($status);
+        echo json_encode(['success'=>false, 'message'=>$message]);
+    }
+
+    public function templates(string $method): void {
+        $db = (new Database())->connect();
+        $catalog = require dirname(__DIR__) . '/config/feedback.php';
+        if ($method === 'POST') {
+            $input = json_decode(file_get_contents('php://input'), true);
+            $id = (int)($input['task_type_id'] ?? 0);
+            $key = $input['template_key'] ?? null;
+            if (!is_string($key) || ($key !== '' && !isset($catalog[$key]))) {
+                $this->error(422, 'Select an available template.');
+                return;
+            }
+            $check = $db->prepare('SELECT id FROM task_types WHERE id=?');
+            $check->execute([$id]);
+            if (!$check->fetchColumn()) {
+                $this->error(404, 'Unknown task type.');
+                return;
+            }
+            // An explicit opt-out survives repeated seed imports.
+            $db->prepare('INSERT INTO task_type_feedback_templates(task_type_id,template_key) VALUES (?,?)
+                ON DUPLICATE KEY UPDATE template_key=VALUES(template_key)')->execute([$id,$key]);
+        }
+        $rows = $db->query('SELECT tt.id,tt.name,m.template_key FROM task_types tt
+            LEFT JOIN task_type_feedback_templates m ON m.task_type_id=tt.id ORDER BY tt.id')->fetchAll(PDO::FETCH_ASSOC);
+        echo json_encode(['success'=>true,'data'=>['types'=>$rows,'templates'=>array_map(fn($c)=>$c['name'],$catalog)]]);
+    }
+
+    private function configured(array $task): bool {
+        $catalog = require dirname(__DIR__) . '/config/feedback.php';
+        return strtolower(trim($task['status_name'])) === 'completed' && isset($catalog[$task['template_key']]);
+    }
+
+    public function configuration(int $id, int $actor, string $role): void {
+        $service = new FeedbackService(new FeedbackRepository((new Database())->connect()));
+        $task = $service->getTaskContext($id);
+        if (!$task) {
+            $this->error(404, 'Task not found.');
+            return;
+        }
+        if (FeedbackRepository::isExpertRole($role) && (!$actor || (int)$task['active_assignee_id'] !== $actor)) {
+            $this->error(403, 'You are not assigned to this task.');
+            return;
+        }
+        if (!$this->configured($task)) {
+            $this->error(422, "Check completion and feedback mapping for TAS-{$id}, type #{$task['task_type_id']}.");
+            return;
+        }
+        $fields = $service->configurationFor($task['template_key'])['fields'];
+        echo json_encode(['success'=>true,'data'=>['task_type_id'=>$task['task_type_id'],
+            'task_type_name'=>$task['task_type'],'template_key'=>$task['template_key'],'visible_fields'=>$fields]]);
+    }
+
     private function getStatusIdByName(PDO $conn, string $name): ?int {
         $stmt = $conn->prepare("SELECT id FROM task_status_master WHERE LOWER(name) = LOWER(?) LIMIT 1");
         $stmt->execute([$name]);
@@ -90,7 +146,7 @@ class FeedbackController {
                 return;
             }
 
-            if (!FeedbackEligibility::isEligible((string)$taskContext['task_type'], (string)$taskContext['status_name'], (int)$taskContext['task_type_id'])) {
+            if (!$this->configured($taskContext)) {
                 $conn->rollBack();
                 http_response_code(422);
                 echo json_encode([
@@ -112,7 +168,15 @@ class FeedbackController {
                 return;
             }
 
-            $insertData = $service->prepareCreate($data, FeedbackEligibility::templateKey((string)$taskContext['task_type'], (int)$taskContext['task_type_id']));
+            $key = $taskContext['template_key'];
+            if (isset($data['template_key']) && $data['template_key'] !== $key) {
+                $conn->rollBack();
+                $this->error(409, 'Template changed. Reopen the task to load the new form.');
+                return;
+            }
+            unset($data['template_key']);
+            $insertData = $service->prepareCreate($data, $key);
+            $insertData['feedback_template_key'] = $key;
             $insertData['task_id'] = $taskId;
             $insertData['created_by'] = $createdByUserId;
             $insertData['created_by_id'] = $createdByUserId;
