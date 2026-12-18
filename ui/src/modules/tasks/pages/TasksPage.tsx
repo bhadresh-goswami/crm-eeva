@@ -1,3 +1,5 @@
+import { easternDate } from '../../../utils/timezone'
+import { parseEastern, easternTime } from '../../../utils/timezone'
 import { taskTypeLabel } from '../../../utils/taskTypeLabels'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { BsDownload, BsEye, BsPencil, BsPersonPlus, BsSearch, BsCalendarCheck, BsClock, BsCheckCircle, BsXCircle, BsHourglassSplit, BsPaperclip, BsFunnel } from 'react-icons/bs'
@@ -176,11 +178,11 @@ const defaultForm: TaskFormState = {
 
 const formatDisplayDate = (value: string) => {
   if (!value) return '—'
-  const date = new Date(value)
+  const date = new Date(value.slice(0,10)+'T12:00:00')
   return Number.isNaN(date.getTime()) ? value : date.toLocaleDateString()
 }
 
-const todayString = () => new Date().toISOString().slice(0, 10)
+const todayString = () => easternDate()
 const formatTime = (value: string) => {
   if (!value) return '—'
   const normalized = value.length >= 5 ? value.slice(0, 5) : value
@@ -223,15 +225,9 @@ const normalizeError = (error: unknown, fallback: string) => {
   return message
 }
 
-const calcEndTime = (start: string, duration: number) => {
-  if (!start || duration <= 0) return ''
-  const [hour, minute] = start.split(':').map(Number)
-  if (!Number.isFinite(hour) || !Number.isFinite(minute)) return ''
-  const startMinutes = hour * 60 + minute
-  const total = startMinutes + duration
-  const nextHour = Math.floor((total % (24 * 60)) / 60)
-  const nextMinute = total % 60
-  return `${String(nextHour).padStart(2, '0')}:${String(nextMinute).padStart(2, '0')}`
+const calcEndTime = (start: string, duration: number, day:string) => {
+  const instant=parseEastern(day,start)
+  return instant && duration>0 ? easternTime(new Date(instant.getTime()+duration*60000)) : ''
 }
 
 const SORT_STORAGE_KEY = 'tasks_sort_config'
@@ -408,9 +404,9 @@ const TasksPage = () => {
   }, [companyFilter])
 
   useEffect(() => {
-    const nextEnd = calcEndTime(formState.start_time, formState.duration)
+    const nextEnd = calcEndTime(formState.start_time, formState.duration, formState.due_date)
     setFormState((prev) => ({ ...prev, end_time: nextEnd }))
-  }, [formState.start_time, formState.duration])
+  }, [formState.start_time, formState.duration, formState.due_date])
 
   useEffect(() => {
     if (!isFormOpen || !editorRef.current) return
@@ -545,7 +541,7 @@ const TasksPage = () => {
 
     const startTime = normalizeTimeValue(task.time_start)
     const duration = task.duration || 30
-    const endTime = task.time_end ? normalizeTimeValue(task.time_end) : calcEndTime(startTime, duration)
+    const endTime = task.time_end ? normalizeTimeValue(task.time_end) : calcEndTime(startTime, duration, task.due_date)
 
     const state: TaskFormState = {
       client_id: task.client_id,
@@ -901,7 +897,8 @@ const TasksPage = () => {
                   <th><button type="button" className="table-sort" onClick={() => handleSort('status')}>Status {sortIndicator('status')}</button></th>
                   <th><button type="button" className="table-sort" onClick={() => handleSort('assigned_to_name')}>Assign To {sortIndicator('assigned_to_name')}</button></th>
                   <th><button type="button" className="table-sort" onClick={() => handleSort('due_date')}>Due Date {sortIndicator('due_date')}</button></th>
-                  <th><button type="button" className="table-sort" onClick={() => handleSort('time_start')}>Time {sortIndicator('time_start')}</button></th>
+                  <th><button type="button" className="table-sort" onClick={() => handleSort('time_start')}>Time (ET) {sortIndicator('time_start')}</button></th>
+                  <th>Planned (min)</th>
                   <th>File</th>
                 </tr>
               </thead>
@@ -971,6 +968,7 @@ const TasksPage = () => {
                       <td>{task.assigned_to_name || '—'}</td>
                       <td>{formatDisplayDate(task.due_date)}</td>
                       <td>{formatTime(task.time_start)} – {formatTime(task.time_end)}</td>
+                      <td>{task.duration > 0 ? task.duration : '—'}</td>
                       <td>
                         {task.file_url || task.has_attachment ? (
                           <button
@@ -1049,12 +1047,12 @@ const TasksPage = () => {
                 {formErrors.due_date ? <small className="auth-card__error">{formErrors.due_date}</small> : null}
               </label>
               <label className="auth-card__field">
-                Start Time <span className="auth-card__error">*</span>
+                Start Time (ET) <span className="auth-card__error">*</span>
                 <input className={formErrors.start_time ? 'field-error' : ''} type="time" value={formState.start_time} onChange={(event) => setFormState((prev) => ({ ...prev, start_time: event.target.value }))} />
                 {formErrors.start_time ? <small className="auth-card__error">{formErrors.start_time}</small> : null}
               </label>
               <label className="auth-card__field">
-                End Time (AUTO)
+                End Time (ET, auto)
                 <input type="time" readOnly value={formState.end_time} />
               </label>
               <SearchableSelect
@@ -1196,6 +1194,7 @@ const TasksPage = () => {
                       <th>Assign To</th>
                       <th>Time Start</th>
                       <th>Time End</th>
+                      <th>Planned (min)</th>
                       <th>File</th>
                       <th>Description</th>
                       <th>Action</th>
@@ -1211,6 +1210,7 @@ const TasksPage = () => {
                         <td>{task.assigned_to_name || '—'}</td>
                         <td>{formatTime(task.time_start)}</td>
                         <td>{formatTime(task.time_end)}</td>
+                        <td>{task.duration > 0 ? task.duration : '—'}</td>
                         <td>
                           {task.file_url ? (
                             <button className="button users-icon-btn action-btn" type="button" title="Download file" onClick={() => void handleDownloadFile(task.file_url)}>

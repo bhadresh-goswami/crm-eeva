@@ -1,4 +1,5 @@
 <?php
+require_once __DIR__.'/TaskTiming.php';
 
 require_once dirname(__DIR__) . '/config/database.php';
 require_once dirname(__DIR__) . '/services/LoggerService.php';
@@ -174,20 +175,17 @@ class EmailService
 
     private static function buildSubject(array $task)
     {
-        $ist = new DateTimeZone('Asia/Kolkata');
-        $est = new DateTimeZone('America/New_York');
+        $easternZone = new DateTimeZone('America/New_York');
 
-        $dtIst = new DateTime(($task['due_date'] ?? '') . ' ' . ($task['start_time'] ?? '00:00:00'), $ist);
-        $dtEst = clone $dtIst;
-        $dtEst->setTimezone($est);
+        $scheduled = new DateTime(($task['due_date'] ?? '') . ' ' . ($task['start_time'] ?? '00:00:00'), $easternZone);
 
         return sprintf(
-            '%s - %s - %s - %s (%s EST)',
+            '%s - %s - %s - %s %s',
             trim((string)$task['support_type']) !== '' ? $task['support_type'] : 'Support',
             trim((string)$task['candidate_name']) !== '' ? $task['candidate_name'] : 'Candidate',
-            $dtIst->format('d M Y'),
-            $dtIst->format('h:i A'),
-            $dtEst->format('h:i A')
+            $scheduled->format('d M Y'),
+            $scheduled->format('h:i A'),
+            $scheduled->format('T')
         );
     }
 
@@ -211,11 +209,8 @@ class EmailService
         $actorName = self::fetchActorName((int)$actorUserId);
 
         if ($isFirstMail) {
-            $ist = new DateTimeZone('Asia/Kolkata');
-            $est = new DateTimeZone('America/New_York');
-            $dtIst = new DateTime(($task['due_date'] ?? '') . ' ' . ($task['start_time'] ?? '00:00:00'), $ist);
-            $dtEst = clone $dtIst;
-            $dtEst->setTimezone($est);
+            $easternZone = new DateTimeZone('America/New_York');
+            $scheduled = new DateTime(($task['due_date'] ?? '') . ' ' . ($task['start_time'] ?? '00:00:00'), $easternZone);
 
             $assignedBy = $actorName !== '' ? $actorName : 'System';
             $loginUrl = self::resolveLoginUrl();
@@ -226,8 +221,8 @@ class EmailService
                 . self::row('Task Title', $task['title'] ?? '-')
                 . self::row('Candidate Name', $task['candidate_name'] ?? '-')
                 . self::row('Task Type', $task['support_type'] ?? '-')
-                . self::row('Due Date', $dtIst->format('d M Y'))
-                . self::row('Scheduled Time', $dtIst->format('h:i A') . ' IST / ' . $dtEst->format('h:i A') . ' EST')
+                . self::row('Due Date', $scheduled->format('d M Y'))
+                . self::row('Scheduled Time', $scheduled->format('h:i A T'))
                 . self::row('Assigned To', $task['assigned_to_name'] ?? '-')
                 . self::row('Assigned By', $assignedBy)
                 . self::row('Login URL', $loginUrl)
@@ -238,8 +233,8 @@ class EmailService
                 . 'Task ID: ' . ($task['id'] ?? '-') . PHP_EOL
                 . 'Candidate: ' . ($task['candidate_name'] ?? '-') . PHP_EOL
                 . 'Task Type: ' . ($task['support_type'] ?? '-') . PHP_EOL
-                . 'Due Date: ' . $dtIst->format('d M Y') . PHP_EOL
-                . 'Scheduled Time: ' . $dtIst->format('h:i A') . ' IST / ' . $dtEst->format('h:i A') . ' EST' . PHP_EOL
+                . 'Due Date: ' . $scheduled->format('d M Y') . PHP_EOL
+                . 'Scheduled Time: ' . $scheduled->format('h:i A T') . PHP_EOL
                 . 'Assigned to: ' . ($task['assigned_to_name'] ?? '-') . PHP_EOL
                 . 'Assigned by: ' . $assignedBy . PHP_EOL
                 . 'Login URL: ' . $loginUrl;
@@ -488,7 +483,7 @@ class EmailService
 
     public static function sendDailyReportForUser(int $userId, ?string $reportDate = null): array
     {
-        $timezone = new DateTimeZone('Asia/Kolkata');
+        $timezone = new DateTimeZone('America/New_York');
         $date = self::normalizeReportDate($reportDate, $timezone);
         $db = new Database();
         $conn = $db->connect();
@@ -582,18 +577,18 @@ class EmailService
     {
         $stmt = $conn->prepare("
             SELECT t.id, t.title, COALESCE(c.name, '') AS candidate_name, COALESCE(tt.name, 'Unspecified') AS task_type,
-                   COALESCE(ts.name, 'Pending') AS status_name, t.start_time, t.end_time,
-                   t.task_start_time, t.task_end_time, COALESCE(t.duration, 0) AS duration,
+                   COALESCE(ts.name, 'Pending') AS status_name, t.scheduled_start_utc start_time, t.scheduled_end_utc end_time,
+                   IF(t.clock_verified,t.task_start_time,NULL) task_start_time, IF(t.clock_verified,t.task_end_time,NULL) task_end_time,
                    MAX(tf.id) AS feedback_id
             FROM tasks t
-            INNER JOIN task_assignments ta ON ta.task_id = t.id AND ta.user_id = ?
+            INNER JOIN task_assignments ta ON ta.task_id = t.id AND ta.user_id = ? AND ta.id=(SELECT a.id FROM task_assignments a WHERE a.task_id=t.id ORDER BY a.is_active DESC,a.id DESC LIMIT 1)
             LEFT JOIN task_types tt ON tt.id = t.task_type_id
             LEFT JOIN task_status_master ts ON ts.id = t.status_id
             LEFT JOIN candidates c ON c.id = t.candidate_id
             LEFT JOIN task_feedback tf ON tf.task_id = t.id
             WHERE DATE(t.due_date) = ?
-            GROUP BY t.id, t.title, c.name, tt.name, ts.name, t.start_time, t.end_time, t.task_start_time, t.task_end_time, t.duration
-            ORDER BY t.start_time, t.id
+            GROUP BY t.id, t.title, c.name, tt.name, ts.name,t.scheduled_start_utc,t.scheduled_end_utc,t.task_start_time,t.task_end_time,t.clock_verified
+            ORDER BY t.scheduled_start_utc, t.id
         ");
         $stmt->execute([$userId, $date]);
         return $stmt->fetchAll(PDO::FETCH_ASSOC);
@@ -611,7 +606,7 @@ class EmailService
             $report['types'][$type] = ($report['types'][$type] ?? 0) + 1;
             $report['scheduled_minutes'] += self::minutesBetween($task['start_time'] ?? null, $task['end_time'] ?? null);
             $actual = self::minutesBetween($task['task_start_time'] ?? null, $task['task_end_time'] ?? null);
-            $report['actual_minutes'] += $actual > 0 ? $actual : max(0, (int)($task['duration'] ?? 0));
+            $report['actual_minutes'] += $actual;
         }
         ksort($report['types']);
         return $report;
@@ -626,7 +621,7 @@ class EmailService
                    COALESCE(c.name, '') AS candidate_name,
                    COALESCE(tt.name, 'Unspecified') AS task_type
             FROM tasks t
-            INNER JOIN task_assignments ta ON ta.task_id = t.id AND ta.user_id = ?
+            INNER JOIN task_assignments ta ON ta.task_id = t.id AND ta.user_id = ? AND ta.id=(SELECT a.id FROM task_assignments a WHERE a.task_id=t.id ORDER BY a.is_active DESC,a.id DESC LIMIT 1)
             LEFT JOIN candidates c ON c.id = t.candidate_id
             LEFT JOIN task_types tt ON tt.id = t.task_type_id
             LEFT JOIN task_status_master ts ON ts.id = t.status_id
@@ -639,12 +634,19 @@ class EmailService
         return $stmt->fetchAll(PDO::FETCH_ASSOC);
     }
 
+    private static function timingWindow($start,$end): string
+    {
+        if (!$start || !$end) return 'Time unavailable';
+        if (strlen($start)<10) return "$start – $end ET";
+        return TaskTiming::eastern($start).' – '.TaskTiming::eastern($end);
+    }
+
     private static function minutesBetween($start, $end): int
     {
         if (empty($start) || empty($end)) return 0;
         try {
-            $seconds = (new DateTime((string)$end))->getTimestamp() - (new DateTime((string)$start))->getTimestamp();
-            return max(0, (int)round($seconds / 60));
+            $seconds = strtotime($end.' UTC') - strtotime($start.' UTC');
+            return max(0, (int)floor($seconds / 60));
         } catch (Throwable $e) { return 0; }
     }
 
@@ -672,8 +674,10 @@ class EmailService
         $activity = empty($report['tasks']) ? '<p><strong>No tasks were recorded for this reporting date.</strong></p>' : '<table border="1" cellpadding="8" cellspacing="0" style="border-collapse:collapse"><tr><th>Task</th><th>Type</th><th>Status</th><th>Scheduled</th><th>Actual</th></tr>';
         foreach ($report['tasks'] as $task) {
             $activity .= '<tr><td>' . $e($task['title']) . '</td><td>' . $e($task['task_type']) . '</td><td>' . $e($task['status_name']) . '</td><td>'
+                . $e(self::timingWindow($task['start_time'],$task['end_time'])) . '<br>'
                 . $e(self::formatMinutes(self::minutesBetween($task['start_time'], $task['end_time']))) . '</td><td>'
-                . $e(self::formatMinutes(($actual = self::minutesBetween($task['task_start_time'], $task['task_end_time'])) > 0 ? $actual : (int)$task['duration'])) . '</td></tr>';
+                . $e(self::timingWindow($task['task_start_time'],$task['task_end_time'])) . '<br>'
+                . $e($task['task_start_time'] && $task['task_end_time'] ? self::formatMinutes(self::minutesBetween($task['task_start_time'],$task['task_end_time'])) : 'Unavailable') . '</td></tr>';
         }
         if (!empty($report['tasks'])) $activity .= '</table>';
         $pendingFeedbackCounts = [];
@@ -697,7 +701,7 @@ class EmailService
         $plain .= "\n\nTask Type Breakdown";
         foreach ($report['types'] as $type => $count) $plain .= "\n{$type}: {$count}";
         $plain .= empty($report['tasks']) ? "\n\nNo tasks were recorded for this reporting date." : "\n\nToday's Task Activity";
-        foreach ($report['tasks'] as $task) $plain .= "\n#{$task['id']} {$task['title']} | {$task['task_type']} | {$task['status_name']}";
+        foreach ($report['tasks'] as $task) $plain .= "\n#{$task['id']} {$task['title']} | {$task['task_type']} | {$task['status_name']} | Scheduled " . self::timingWindow($task['start_time'],$task['end_time']) . ' | Actual ' . self::timingWindow($task['task_start_time'],$task['task_end_time']);
         $plain .= "\n\nPending Task Feedback";
         if (empty($report['pending_feedback'])) $plain .= "\nNo task feedback pending through the report date.";
         foreach ($pendingFeedbackCounts as $type => $count) $plain .= "\n{$type}: {$count}";

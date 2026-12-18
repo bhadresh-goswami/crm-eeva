@@ -1,3 +1,4 @@
+import { easternDate } from '../../../utils/timezone'
 import { useEffect, useMemo, useState } from 'react'
 import AnimatedModal from '../../../shared/components/AnimatedModal'
 import AssignTaskModal from '../../../shared/components/AssignTaskModal'
@@ -110,6 +111,11 @@ const RoleDashboard = ({ roleLabel, mode }: RoleDashboardProps) => {
         setLoading(true)
         setError(null)
 
+        if (mode === 'admin') {
+          const totals = await getDashboardSummary()
+          if (mounted) setSummary(totals)
+          return
+        }
         if (mode === 'manager') {
           const [summaryData, pendingTasks, expertList] = await Promise.all([
             getDashboardSummary(),
@@ -138,7 +144,7 @@ const RoleDashboard = ({ roleLabel, mode }: RoleDashboardProps) => {
           return
         }
 
-        const computedSummary = summaryFromTasks(scopedTasks, mode === 'admin')
+        const computedSummary = summaryFromTasks(scopedTasks, false)
 
         setSummary(
           summaryData
@@ -148,7 +154,7 @@ const RoleDashboard = ({ roleLabel, mode }: RoleDashboardProps) => {
                 totalTasks: summaryData.totalTasks || computedSummary.totalTasks,
                 pendingTasks: summaryData.pendingTasks || computedSummary.pendingTasks,
                 assignedTasks: summaryData.assignedTasks || computedSummary.assignedTasks,
-                completedTasks: summaryData.completedTasks || computedSummary.completedTasks,
+                completedTasks: summaryData.completedTasks,
               }
             : computedSummary,
         )
@@ -365,7 +371,10 @@ const RoleDashboard = ({ roleLabel, mode }: RoleDashboardProps) => {
 
   const tableColSpan = mode === 'manager' ? 7 : allowAssign || allowStatusUpdate ? 7 : 5
 
+  const percentage = (count: number) => summary.totalTasks ? Math.min(100, count * 100 / summary.totalTasks) : 0
+  const completion = percentage(summary.completedTasks)
   const chartData = [
+    { label: 'Cancelled', value: summary.cancelledTasks ?? 0 },
     { label: 'Pending', value: summary.pendingTasks },
     { label: 'Assigned', value: summary.assignedTasks },
     { label: 'Completed', value: summary.completedTasks },
@@ -373,7 +382,7 @@ const RoleDashboard = ({ roleLabel, mode }: RoleDashboardProps) => {
 
   const coordinatorSummary = useMemo(() => {
     if (mode !== 'coordinator') return null
-    const today = new Date().toISOString().slice(0, 10)
+    const today = easternDate()
     const todayTasks = tasks.filter((task) => task.dueDate?.slice(0, 10) === today)
     const pending = todayTasks.filter((task) => task.status.includes('pending')).length
     const inProgress = todayTasks.filter((task) => task.status.includes('assign')).length
@@ -386,7 +395,7 @@ const RoleDashboard = ({ roleLabel, mode }: RoleDashboardProps) => {
   }, [mode, tasks])
 
   return (
-    <PageContainer title={`${roleLabel} Dashboard`} description="Live dashboard summary and task assignment workflow.">
+    <PageContainer title={`${roleLabel} Dashboard`} description="Task status and workload across your workspace.">
       {error ? <p className="dashboard-notice">{error}</p> : null}
 
       <div className="metric-grid dashboard-cards section">
@@ -400,12 +409,11 @@ const RoleDashboard = ({ roleLabel, mode }: RoleDashboardProps) => {
                   key={card.label}
                   title={card.label}
                   value={card.value}
-                  trend={card.label.includes('Pending') ? -3 : 6}
                   onClick={() => void openManagerCardModal(card.label, card.status, card.useAll)}
                 />
               ))
             : visibleCards.map((card) => (
-                <DashboardCard key={card.label} title={card.label} value={card.value} trend={5} />
+                <DashboardCard key={card.label} title={card.label} value={card.value} />
               ))}
       </div>
       <div className="charts-grid section">
@@ -413,22 +421,22 @@ const RoleDashboard = ({ roleLabel, mode }: RoleDashboardProps) => {
           <div style={{ display: 'grid', gap: '0.5rem' }}>
             {chartData.map((item) => (
               <div key={item.label}>
-                <p className="card-text">{item.label}</p>
+                <div className="activity-label"><span>{item.label}</span><b>{item.value.toLocaleString()}</b></div>
                 <div style={{ height: 8, borderRadius: 999, background: '#e5e7eb' }}>
-                  <div style={{ width: `${Math.min(100, item.value)}%`, height: '100%', borderRadius: 999, background: '#3b82f6' }} />
+                  <div style={{ width: `${percentage(item.value)}%`, height: '100%', borderRadius: 999, background: '#3b82f6' }} />
                 </div>
               </div>
             ))}
           </div>
         </ChartCard>
-        <div style={{ display: 'grid', gap: '1rem' }}>
-          <ChartCard title="Tasks Mix (Donut)">
-            <p className="card-text">Pending {summary.pendingTasks} • Assigned {summary.assignedTasks}</p>
-          </ChartCard>
-          <ChartCard title="Completion (Pie)">
-            <p className="card-text">Completed {summary.completedTasks} / Total {summary.totalTasks}</p>
-          </ChartCard>
-        </div>
+        <ChartCard title="Completion rate">
+          <div className="completion-summary">
+            <div className="completion-ring" style={{ background: `conic-gradient(#3858dc ${completion}%, #e7edf6 0)` }}>
+              <strong>{completion.toFixed(1)}%</strong>
+            </div>
+            <div><b>{summary.completedTasks.toLocaleString()} completed</b><p>of {summary.totalTasks.toLocaleString()} tasks</p></div>
+          </div>
+        </ChartCard>
       </div>
 
       {mode === 'coordinator' && coordinatorSummary ? (
@@ -610,7 +618,7 @@ const RoleDashboard = ({ roleLabel, mode }: RoleDashboardProps) => {
           </div>
         </>
       ) : (
-        <p className="page-description">System overview only for admin users.</p>
+        null
       )}
 
       <AssignTaskModal

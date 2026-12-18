@@ -1,0 +1,37 @@
+.app-layout {
+  --panel-line: #dfe5ef;
+  background: #f3f6fb;
+  color: #17243d;
+}
+.app-layout .header { flex-wrap: wrap; padding: 14px clamp(16px, 2vw, 36px); }
+.header__actions { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+.header__actions small:not(:empty) { max-width: 32ch; line-height: 1.35; }
+.app-layout .top-nav { background: #17243d; }
+.app-layout .main-content { padding: clamp(14px, 2vw, 36px); margin-inline: auto; max-width: 1920px; }
+.main-content .page-container { grid-template-columns: minmax(0, 1fr); gap: 20px; }
+.main-content :is(.page-container > *, .card, .chart-card, .timing-report) { min-width: 0; }
+.main-content :is(.page-title, .timing-report h2) { font-size: clamp(21px, 2vw, 28px); font-weight: 700; letter-spacing: -.025em; }
+.main-content .page-description { color: #51617b; margin: 5px 0 0; }
+.main-content .card { border: 1px solid var(--panel-line); border-radius: 14px; box-shadow: 0 3px 10px #17243d08; }
+.main-content .metric-card__title { font-size: 14px; font-weight: 500; }
+.main-content .metric-card__value { font-size: 26px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.activity-label, .completion-summary { display: flex; align-items: center; gap: 18px; }
+.activity-label { justify-content: space-between; font-size: 14px; margin: 12px 0 5px; }
+.completion-summary { flex-wrap: wrap; padding-block: 12px; }
+.completion-ring, .completion-ring strong { display: grid; place-items: center; border-radius: 50%; }
+.completion-ring { width: 108px; height: 108px; }
+.completion-ring strong { background: white; width: 84px; height: 84px; font-size: 19px; }
+.main-content :is(.table-wrapper, .table-responsive, .timing-scroll) { max-width: 100%; overflow-x: auto; border-radius: 10px; }
+.main-content :is(.table, .timing-scroll table) th { background-color: #f5f7fb; color: #475670; font-weight: 600; }
+.main-content tbody tr:hover > td { background-color: #f3f7ff; }
+.app-layout :is(button, a, input, select, textarea):focus-visible { outline: 3px solid #739bff; outline-offset: 2px; }
+@media (max-width: 900px) {
+  .main-content .charts-grid { grid-template-columns: minmax(0, 1fr); }
+  .app-layout .header__actions { gap: 6px; }
+}
+@media (max-width: 560px) {
+  .main-content .dashboard-cards { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+  .main-content .metric-card { padding: 12px; }
+  .app-layout .header__actions :is(.button, .btn) { font-size: 12px; padding: 7px; }
+  .main-content .page-container { gap: 14px; }
+}

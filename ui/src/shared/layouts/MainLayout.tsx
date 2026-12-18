@@ -1,3 +1,5 @@
+import { TaskCompletion } from '../../modules/tasks/hooks/taskCompletion'
+import { TeamReminders } from '../components/TaskReminders'
 import { useState } from 'react'
 import { Outlet } from 'react-router-dom'
 import Header from '../components/Header'
@@ -7,6 +9,7 @@ import { useAuth } from '../../context/AuthContext'
 
 const MainLayout = () => {
   const [isSidebarOpen, setIsSidebarOpen] = useState(true)
+  const [requestedId, request] = useState<number | null>(null)
   const { user } = useAuth()
 
   return (
@@ -14,8 +17,10 @@ const MainLayout = () => {
       <Header onMenuToggle={() => setIsSidebarOpen((prev) => !prev)} />
       <Sidebar isOpen={isSidebarOpen} onClose={() => setIsSidebarOpen(false)} />
       <main className="main-content">
-        {user?.role === 'expert' ? <CurrentRunningTaskBar /> : null}
-        <Outlet />
+        <TaskCompletion.Provider value={{ requestedId, request }}>
+          {user?.role === 'expert' || user?.role === 'expertlead' ? <CurrentRunningTaskBar key={user.id} /> : <TeamReminders key={user?.id} />}
+          <Outlet />
+        </TaskCompletion.Provider>
       </main>
     </div>
   )

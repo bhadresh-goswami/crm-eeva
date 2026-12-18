@@ -1,17 +1,11 @@
+import { plannedMinutes } from '../../../utils/taskTiming'
 import { useCallback, useEffect, useState } from 'react'
 import { getExpertTasks, RUNNING_TASK_CHANGED_EVENT, type ExpertTaskItem } from '../api/expertTasksApi'
 
 const POLL_INTERVAL_MS = 20_000
 
-export const getScheduledMinutes = (task: ExpertTaskItem | null) => {
-  if (!task) return 0
-  const [startHour, startMinute] = task.start_time.split(':').map(Number)
-  const [endHour, endMinute] = task.end_time.split(':').map(Number)
-  if (![startHour, startMinute, endHour, endMinute].every(Number.isFinite)) return 0
-
-  const difference = endHour * 60 + endMinute - (startHour * 60 + startMinute)
-  return difference >= 0 ? difference : difference + 1440
-}
+export const getScheduledMinutes = (task: ExpertTaskItem | null) =>
+  task?.duration || (task ? plannedMinutes(task.start_time, task.end_time) ?? 0 : 0)
 
 export const getTaskStartTime = (task: ExpertTaskItem | null) => {
   if (!task?.task_start_time) return 0

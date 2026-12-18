@@ -1,3 +1,4 @@
+import { ExpertReminders } from './TaskReminders'
 import { useEffect, useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { getScheduledMinutes, getTaskStartTime, useCurrentRunningTask } from '../../modules/tasks/hooks/useCurrentRunningTask'
@@ -18,7 +19,7 @@ const CurrentRunningTaskBar = () => {
   }, [runningTask])
 
   if (!runningTask) {
-    return <section className="running-task-bar running-task-bar--empty" aria-label="Current running task"><strong>Current Running Task</strong><span aria-hidden="true">•</span><span>No task currently running</span></section>
+    return <section className="running-task-bar running-task-bar--empty" aria-label="Current running task"><ExpertReminders task={null} /><span aria-hidden="true">•</span><span>No task currently running</span></section>
   }
 
   const elapsedMinutes = startAt ? Math.max(0, Math.floor((now - startAt) / 60_000)) : 0
@@ -36,6 +37,7 @@ const CurrentRunningTaskBar = () => {
 
   return (
     <section className="running-task-bar" aria-label="Current running task">
+      <ExpertReminders task={runningTask} />
       <header><strong>Current Running Task</strong><span className="running-task-bar__live"><i /> LIVE</span></header>
       <div className="running-task-bar__fields">{fields.map(([label, value]) => <dl key={label}><dt>{label}</dt><dd>{value}</dd></dl>)}</div>
       <footer>

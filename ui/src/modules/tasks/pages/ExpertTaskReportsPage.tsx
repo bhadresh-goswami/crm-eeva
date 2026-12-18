@@ -1,3 +1,4 @@
+import { easternDate } from '../../../utils/timezone'
 import { taskTypeLabel } from '../../../utils/taskTypeLabels'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { BsChatSquareText, BsChevronDown, BsChevronRight, BsEye, BsFunnel, BsSearch, BsX, BsArrowClockwise } from 'react-icons/bs'
@@ -7,7 +8,6 @@ import FeedbackModal from '../components/FeedbackModal'
 // @ts-ignore legacy service is intentionally shared with the existing feedback workflow
 import { loadTaskForFeedback } from '../services/expertTaskReportsService'
 import { useAuth } from '../../../context/AuthContext'
-import { formatEastern, formatIST } from '../../../utils/timezone'
 import './expertTaskReports.css'
 
 type GroupKey = 'pending' | 'week' | 'month' | 'earlier'
@@ -29,7 +29,7 @@ const formatLocalDate = (date: Date) => {
 }
 
 const getThirtyDayBounds = () => {
-  const today = new Date()
+  const today = new Date(easternDate()+'T12:00:00')
   today.setHours(0, 0, 0, 0)
   const earliest = new Date(today)
   earliest.setDate(earliest.getDate() - 29)
@@ -37,26 +37,17 @@ const getThirtyDayBounds = () => {
 }
 
 const normalizeRow = (row: any): Row => ({ ...row, id: Number(row.task_id ?? row.id), start_time: row.ist_start_time ?? row.start_time, end_time: row.ist_end_time ?? row.end_time, has_feedback: String(row.feedback_status || '').toLowerCase() === 'submitted' })
-const toDate = (date?: string, time?: string) => {
-  if (!date || !time) return null
-  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(date)
-  const parts = String(time).slice(0, 8).split(':').map(Number)
-  if (!match || parts.length < 2) return null
-  return new Date(Date.UTC(+match[1], +match[2] - 1, +match[3], parts[0] - 5, parts[1] - 30, parts[2] || 0))
-}
-
 const FeedbackTable = ({ rows, loading, pending, empty, onAction }: { rows: Row[]; loading: boolean; pending: boolean; empty: string; onAction: (row: Row) => void }) => (
   <div className="feedback-table-wrap">
     <table className="feedback-table">
-      <thead><tr><th>Action</th><th>Task date</th><th>Candidate name</th><th>Task type</th><th>Status</th><th>IST time</th><th>ET time</th><th>{pending ? 'Feedback status' : 'Submitted date'}</th></tr></thead>
+      <thead><tr><th>Action</th><th>Task date</th><th>Candidate name</th><th>Task type</th><th>Status</th><th>Start (ET)</th><th>End (ET)</th><th>{pending ? 'Feedback status' : 'Submitted date'}</th></tr></thead>
       <tbody>
         {loading ? <tr><td colSpan={8} className="feedback-empty"><span className="spinner-border spinner-border-sm text-primary" /> Loading feedback…</td></tr> : rows.length === 0 ? <tr><td colSpan={8} className="feedback-empty">{empty}</td></tr> : rows.map(row => {
-          const start = toDate(row.task_date, row.start_time); const end = toDate(row.task_date, row.end_time)
           return <tr key={row.id}>
             <td><button className={`feedback-action ${pending ? 'provide' : 'view'}`} onClick={() => onAction(row)} title={pending ? 'Provide Feedback' : 'View Feedback'} aria-label={pending ? 'Provide Feedback' : 'View Feedback'}>{pending ? <BsChatSquareText /> : <BsEye />}</button></td>
             <td>{row.task_date || '—'}</td><td className="feedback-person">{row.candidate_name || '—'}</td><td>{taskTypeLabel(row.task_type) || '—'}</td>
             <td><span className={`feedback-badge status-${String(row.status_name).toLowerCase().replaceAll(' ', '-')}`}>{row.status_name || '—'}</span></td>
-            <td>{start ? `${formatIST(start)}${end ? ` – ${formatIST(end)}` : ''}` : '—'}</td><td>{start ? `${formatEastern(start)}${end ? ` – ${formatEastern(end)}` : ''}` : '—'}</td>
+            <td>{row.scheduled_start_utc || 'Not scheduled'}</td><td>{row.scheduled_end_utc || 'End missing'}</td>
             <td>{pending ? <span className="feedback-badge pending">Pending Feedback</span> : (row.feedback_submitted_at || 'Submitted')}</td>
           </tr>
         })}

@@ -1,51 +1,24 @@
-const IST_ZONE = 'Asia/Kolkata'
-const EASTERN_ZONE = 'America/New_York'
+export const easternZone = 'America/New_York'
+const local = new Intl.DateTimeFormat('sv-SE', {
+  timeZone:easternZone, year:'numeric',month:'2-digit',day:'2-digit',
+  hour:'2-digit',minute:'2-digit',second:'2-digit',hourCycle:'h23'
+})
+export const easternDate = (date=new Date()) => local.format(date).slice(0,10)
+export const easternTime = (date:Date) => local.format(date).slice(11,16)
 
-export const parseISTDateTime = (dateValue?: string, timeValue?: string) => {
-  if (!dateValue || !timeValue) return null
-  const normalizedDate = String(dateValue).trim()
-  const normalizedTime = String(timeValue).trim()
-  const timePart = normalizedTime.includes(' ') ? normalizedTime.split(' ').pop() || '' : normalizedTime
-  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(normalizedDate)
-  if (!match) return null
-  const [h, m, s = '00'] = timePart.slice(0, 8).split(':')
-  if (!h || !m) return null
-  const utcMillis = Date.UTC(Number(match[1]), Number(match[2]) - 1, Number(match[3]), Number(h) - 5, Number(m) - 30, Number(s))
-  const asDate = new Date(utcMillis)
-  return Number.isNaN(asDate.getTime()) ? null : asDate
+// Reject gaps and folds. For persisted tasks prefer the precise server instant.
+export function parseEastern(date?:string, time?:string) {
+  if (!date || !time) return null
+  const text=date+' '+(time.length===5?time+':00':time)
+  const ms=Date.parse(text.replace(' ','T')+'Z')
+  if (!Number.isFinite(ms)) return null
+  const matches=[4,5].map(h=>new Date(ms+h*3600000)).filter(d=>local.format(d)===text)
+  return matches.length===1 ? matches[0] : null
 }
 
-const toDate = (value: string | Date) => {
-  if (value instanceof Date) return Number.isNaN(value.getTime()) ? null : value
-  if (!value) return null
-  const normalized = value.includes('T') ? value : value.replace(' ', 'T')
-  const parsed = new Date(normalized)
-  return Number.isNaN(parsed.getTime()) ? null : parsed
-}
-
-const formatInZone = (value: string | Date, zone: string, options: Intl.DateTimeFormatOptions = {}) => {
-  const date = toDate(value)
-  if (!date) return '—'
-  return new Intl.DateTimeFormat('en-US', {
-    hour: '2-digit',
-    minute: '2-digit',
-    hour12: true,
-    timeZone: zone,
-    ...options,
-  }).format(date)
-}
-
-export const formatIST = (value: string | Date) => {
-  const formatted = formatInZone(value, IST_ZONE)
-  return formatted === '—' ? formatted : `${formatted} IST`
-}
-
-export const formatEastern = (value: string | Date) => formatInZone(value, EASTERN_ZONE, { timeZoneName: 'short' })
-
-
-export const formatDualTimezone = (value: string | Date) => {
-  const ist = formatIST(value)
-  const eastern = formatEastern(value)
-  if (ist === '—' || eastern === '—') return '—'
-  return `${ist} / ${eastern}`
+export function formatEastern(value:string|Date) {
+  const date=value instanceof Date ? value : new Date(value)
+  return Number.isFinite(date.getTime()) ? new Intl.DateTimeFormat('en-US',{
+    timeZone:easternZone,year:'numeric',month:'short',day:'numeric',hour:'numeric',minute:'2-digit',second:'2-digit',timeZoneName:'short'
+  }).format(date) : 'Unavailable'
 }

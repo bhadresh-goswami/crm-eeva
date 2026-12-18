@@ -37,10 +37,11 @@ class FeedbackController {
         $updateStmt = $conn->prepare("
             UPDATE tasks
             SET status_id = ?,
-                task_end_time = COALESCE(task_end_time, COALESCE(?, NOW())),
+                task_end_time = COALESCE(task_end_time, COALESCE(?, UTC_TIMESTAMP())),
+                completed_by=@crm_actor, completion_source='Feedback',
                 duration = CASE
-                    WHEN task_start_time IS NOT NULL THEN GREATEST(TIMESTAMPDIFF(MINUTE, task_start_time, COALESCE(task_end_time, COALESCE(?, NOW()))), 0)
-                    ELSE duration
+                    WHEN clock_verified=1 AND task_start_time IS NOT NULL THEN GREATEST(TIMESTAMPDIFF(MINUTE, task_start_time, COALESCE(task_end_time, COALESCE(?, NOW()))), 0)
+                    ELSE NULL
                 END
             WHERE id = ?
         ");

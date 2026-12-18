@@ -1,3 +1,4 @@
+import { easternDate } from '../../../utils/timezone'
 import { useEffect, useMemo, useState } from 'react'
 import { BsArrowDownUp, BsDownload } from 'react-icons/bs'
 import PageContainer from '../../../shared/components/PageContainer'
@@ -40,11 +41,9 @@ const minimumMonthlyWorkingDays = 20
 const isOverdueTask = (task: TaskRecord) => {
   const normalizedStatus = task.status.toLowerCase().trim()
   if (!task.due_date || ['completed', 'cancelled'].includes(normalizedStatus)) return false
-  const due = new Date(task.due_date.slice(0, 10))
-  const today = new Date()
-  due.setHours(0, 0, 0, 0)
-  today.setHours(0, 0, 0, 0)
-  return due < today
+  if (task.end_epoch) return task.end_epoch * 1000 < Date.now()
+  const due = task.due_date.slice(0, 10)
+  return due < easternDate()
 }
 
 const csvEscape = (value: string | number) => `"${String(value).replaceAll('"', '""')}"`

@@ -13,6 +13,7 @@ const FeedbackReport = () => (
       { key: 'clientCompany', label: 'Client Company' },
       { key: 'taskType', label: 'Task Type' },
       { key: 'schedule', label: 'Schedule' },
+      { key: 'duration', label: 'Duration (min)' },
       { key: 'feedbackSubmittedDate', label: 'Feedback Submitted Date' },
       { key: 'averageScore', label: 'Average Score' },
       { key: 'action', label: 'Action' },

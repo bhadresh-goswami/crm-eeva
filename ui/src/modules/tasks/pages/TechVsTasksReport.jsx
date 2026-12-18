@@ -1,3 +1,4 @@
+import { easternDate } from '../../../utils/timezone'
 import { useEffect, useMemo, useState } from 'react'
 import { BsDownload, BsEye } from 'react-icons/bs'
 import {
@@ -7,10 +8,10 @@ import {
 } from '../api/tasksApi'
 import { getClients } from '../../clients/api/clientsApi'
 
-const today = new Date()
+const today = new Date(easternDate()+'T12:00:00Z')
 const toDateDefault = today.toISOString().slice(0, 10)
 const from = new Date(today)
-from.setDate(from.getDate() - 30)
+from.setUTCDate(from.getUTCDate() - 30)
 const fromDateDefault = from.toISOString().slice(0, 10)
 
 const MODAL_PAGE_SIZE = 10
@@ -120,7 +121,7 @@ const TechVsTasksReport = () => {
 
   return <div className="page-container">
     <div className="page-container__header"><div><h1 className="page-title mb-1">Tech Vs Tasks Report</h1><p className="page-description mb-0">Technical expert performance analytics with productivity insights.</p></div><div className="d-flex gap-2"><button className="btn btn-success btn-sm" onClick={() => { const csv = ['Technical Expert,Total Completed Hrs,Completed,Success,Rejected,Success %', ...rows.map((r) => `${r.technical_expert},${r.total_completed_hours},${r.completed_count},${r.success_count},${r.rejected_count},${Math.round(Number(r.success_ratio))}%`)].join('\n'); const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv' })); a.download = 'tech_vs_tasks.csv'; a.click() }}><BsDownload className="me-1"/>Export Excel</button><button className="btn btn-outline-secondary btn-sm" onClick={loadSummary}>Refresh</button></div></div>
-    <small className="text-muted">Last updated: {lastUpdated ? lastUpdated.toLocaleString() : '--'}</small>
+    <small className="text-muted">Last updated: {lastUpdated ? lastUpdated.toLocaleString('en-US',{timeZone:'America/New_York',timeZoneName:'short'}) : '--'}</small>
     <div className="card"><h3 className="card-title mb-3">Filters</h3><div className="row g-2 g-md-3">
       <div className="col-12 col-sm-6 col-lg-3"><label className="form-label">Candidate</label><select className="form-select" value={filters.candidate_id} onChange={(e) => setFilters((p) => ({ ...p, candidate_id: e.target.value }))}><option value="">All Candidate</option>{options.candidates.map((o) => <option key={o.id} value={o.id}>{o.name}</option>)}</select></div>
       <div className="col-12 col-sm-6 col-lg-3"><label className="form-label">Technical Expert</label><select className="form-select" value={filters.expert_id} onChange={(e) => setFilters((p) => ({ ...p, expert_id: e.target.value }))}><option value="">All Technical Expert</option>{options.assignees.map((o) => <option key={o.id} value={o.id}>{o.name}</option>)}</select></div>

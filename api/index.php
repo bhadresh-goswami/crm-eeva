@@ -3,7 +3,7 @@
 ini_set('display_errors', 0);
 ini_set('log_errors', 1);
 error_reporting(E_ALL);
-date_default_timezone_set('Asia/Kolkata');
+date_default_timezone_set('America/New_York');
 
 // ---------------- HEADERS ----------------
 header("Access-Control-Allow-Origin: *");
@@ -120,6 +120,30 @@ elseif ($uri === "/break-out" && $method === "POST") {
 // ===================================================
 
 $user = authenticate();
+$GLOBALS['crm_actor'] = (int)(is_array($user) ? ($user['id'] ?? 0) : ($user->id ?? 0));
+if ($uri === '/reports/timing/correction' && $method === 'POST') {
+    authorize($user,['admin']);
+    require_once __DIR__.'/services/TimingCorrection.php';
+    try {
+        $input=json_decode(file_get_contents('php://input'),true);
+        $result=(new TimingCorrection((new Database())->connect()))->run($GLOBALS['crm_actor'],is_array($input)?$input:[]);
+        echo json_encode($result,JSON_THROW_ON_ERROR);
+    } catch (InvalidArgumentException $error) {
+        http_response_code(422);
+        echo json_encode(['error'=>$error->getMessage()]);
+    } catch (Throwable $error) {
+        http_response_code(500);
+        echo json_encode(['error'=>'Timing correction failed. Check migration and database permissions.']);
+    }
+    exit;
+}
+if ($method === 'GET' && ($uri === '/reports/timing' ||
+    ($uri === '/reports/tasks' && ($_GET['view'] ?? '') === 'timing'))) {
+    authorize($user,['admin','manager','coordinator']);
+    require_once __DIR__.'/controllers/TimingReportController.php';
+    (new TimingReportController())->index();
+    exit;
+}
 
 
 // ===================================================
@@ -439,6 +463,9 @@ elseif ($uri === "/tasks/bulk-price" && $method === "GET") {
     (new TaskController())->bulkPriceList();
 }
 elseif ($uri === "/reports/tasks" && $method === "GET") {
+    if (($_GET['view'] ?? '') === 'candidates') {
+        authorize($user, ['admin','manager','coordinator']);
+    }
     authorize($user,['admin','manager','coordinator','expert','expertlead','technical expert']);
     (new TaskController())->reportTasks($user);
 }
