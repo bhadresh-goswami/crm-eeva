@@ -414,7 +414,7 @@ elseif ($uri === "/tasks/assign" && $method === "POST") {
     (new TaskController())->assign($actorUserId);
 }
 elseif ($uri === "/tasks/upload" && $method === "POST") {
-    authorize($user,['admin','manager','coordinator','expert']);
+    authorize($user,['admin','manager','coordinator']);
     $actorUserId = is_array($user) ? ($user['id'] ?? null) : ($user->id ?? null);
     (new TaskController())->uploadFile($actorUserId);
 }

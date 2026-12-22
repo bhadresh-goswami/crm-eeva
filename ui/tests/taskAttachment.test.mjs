@@ -36,3 +36,35 @@ test('download documents when preview is unavailable', async () => {
 test('close the tab and show missing-file errors', async () => {
   assert.deepEqual(await open(Response.json({ message: 'Missing file' }, { status: 404 })), ['closed', 'Missing file'])
 })
+
+function taskApi(apiRequest) {
+  const source = readFileSync(new URL('../src/modules/tasks/api/tasksApi.ts', import.meta.url), 'utf8')
+  const exports = {}
+  runInNewContext(ts.transpile(source, { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 }), {
+    exports, FormData, Error, require: () => ({ apiRequest }),
+  })
+  return exports
+}
+
+test('a selected PDF requires upload confirmation and never retries without the file', async () => {
+  let calls = 0
+  const api = taskApi(async (path, { body }) => {
+    calls++
+    assert.equal(path, '/tasks/create')
+    assert.equal(body.get('attachment_expected'), '1')
+    assert.equal(body.get('files[]').type, 'application/pdf')
+    return { task_id: 4158 }
+  })
+  await assert.rejects(api.createTask({ attachment: new Blob(['pdf'], { type: 'application/pdf' }) }), /TAS-4158/)
+  assert.equal(calls, 1)
+})
+
+test('reattach to the selected task without updating its details', async () => {
+  const api = taskApi(async (path, { body }) => {
+    assert.equal(path, '/tasks/upload')
+    assert.deepEqual([...body.keys()], ['task_id', 'files[]'])
+    assert.equal(body.get('task_id'), '4158')
+    return { task_id: 4158, file_url: 'resume.pdf' }
+  })
+  assert.equal(await api.uploadTaskAttachment(4158, new Blob(['pdf'])), 'resume.pdf')
+})

@@ -350,6 +350,7 @@ const submitTask = async (path: '/tasks/create' | '/tasks/update', payload: Task
   formData.append('total_amount', String(payload.total_amount))
   formData.append('payment_mode', payload.payment_mode)
   if (payload.attachment) {
+    formData.append('attachment_expected', '1')
     formData.append('files[]', payload.attachment)
   }
 
@@ -359,6 +360,10 @@ const submitTask = async (path: '/tasks/create' | '/tasks/update', payload: Task
       body: formData,
     })
     throwIfApiError(response)
+    if (payload.attachment && !response?.file_url) {
+      const id = response?.task_id || payload.id
+      throw new Error(`Upload unconfirmed. Check ${id ? 'TAS-' + id : 'the task list'} before retrying. Use Attach resume in Task Details.`)
+    }
     return
   } catch (error) {
     if (payload.attachment) throw error
@@ -414,22 +419,15 @@ const throwIfApiError = (response: Record<string, unknown> | undefined) => {
   }
 }
 
-export const uploadTaskAttachment = async (file: File) => {
-  const formData = new FormData()
-  formData.append('files[]', file)
-  const response = await apiRequest<Record<string, unknown>>('/tasks/upload', {
-    method: 'POST',
-    body: formData,
+export const uploadTaskAttachment = async (taskId: number, file: File) => {
+  const body = new FormData()
+  body.append('task_id', String(taskId))
+  body.append('files[]', file)
+  const result = await apiRequest<{ task_id: number; file_url: string }>('/tasks/upload', {
+    method: 'POST', body, suppressErrorToast: true,
   })
-
-  const nested = response.data && typeof response.data === 'object' ? (response.data as Record<string, unknown>) : null
-  const path = String(response.file_path ?? response.path ?? response.url ?? nested?.file_path ?? nested?.path ?? '').trim()
-
-  if (!path) {
-    throw new Error('Upload endpoint did not return file path')
-  }
-
-  return path
+  if (Number(result?.task_id) !== taskId || !result?.file_url) throw new Error('Attachment was not confirmed.')
+  return result.file_url
 }
 
 export const deleteTask = async (id: number) => {

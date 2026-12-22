@@ -1,3 +1,4 @@
+import { createPortal } from 'react-dom'
 import { taskTypeLabel } from '../../../utils/taskTypeLabels'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { BsDownload, BsEye, BsPencil, BsPersonPlus, BsSearch, BsCalendarCheck, BsClock, BsCheckCircle, BsXCircle, BsHourglassSplit, BsPaperclip, BsFunnel } from 'react-icons/bs'
@@ -19,7 +20,7 @@ import {
   getExperts,
   getPocsByClient,
   getTaskFilterOptions,
-  getTaskDetail,
+  getTaskDetail, uploadTaskAttachment,
   getTaskSummary,
   getTaskPage,
   getTasksLastUpdate,
@@ -297,7 +298,9 @@ const TasksPage = () => {
   const [totalTasks, setTotalTasks] = useState(0)
   const [rowsPerPage, setRowsPerPage] = useState(10)
   const listAbortRef = useRef<AbortController | null>(null)
-  const detailCache = useRef(new Map<number, { task: TaskRecord; cachedAt: number }>())
+  const detailRequest = useRef<AbortController | null>(null)
+  const [uploading, setUploading] = useState(false)
+  const [attachmentError, setAttachmentError] = useState('')
   const [detailLoading, setDetailLoading] = useState(false)
 
   const [isFormOpen, setIsFormOpen] = useState(false)
@@ -612,7 +615,6 @@ const TasksPage = () => {
         showSuccess('Task created successfully.')
       } else if (activeTask) {
         await updateTask({ ...payload, id: activeTask.id })
-        detailCache.current.delete(activeTask.id)
         showSuccess('Task updated successfully.')
       }
       setIsFormOpen(false)
@@ -764,11 +766,35 @@ const TasksPage = () => {
   }
 
   const openDetails = (task: TaskRecord) => {
+    detailRequest.current?.abort()
+    const request = new AbortController()
+    detailRequest.current = request
+    setAttachmentError('')
     setDetailsTask(task)
-    const cached = detailCache.current.get(task.id)
-    if (cached && Date.now() - cached.cachedAt < 5 * 60_000) { setDetailsTask(cached.task); return }
     setDetailLoading(true)
-    void getTaskDetail(task.id).then((detail) => { detailCache.current.set(task.id, { task: detail, cachedAt: Date.now() }); setDetailsTask((current) => current?.id === task.id ? detail : current) }).catch(() => showToast({type:'error',message:'Unable to load task details.'})).finally(() => setDetailLoading(false))
+    void getTaskDetail(task.id, request.signal).then(detail => {
+      if (!request.signal.aborted) setDetailsTask(current => current?.id === task.id ? detail : current)
+    }).catch(() => {
+      if (!request.signal.aborted) setAttachmentError('Could not refresh task details. Reopen to retry.')
+    }).finally(() => {
+      if (!request.signal.aborted) setDetailLoading(false)
+    })
+  }
+
+  const attachResume = async (taskId: number, file: File) => {
+    const request = detailRequest.current
+    setUploading(true)
+    setAttachmentError('')
+    try {
+      const file_url = await uploadTaskAttachment(taskId, file)
+      setDetailsTask(current => current?.id === taskId ? { ...current, file_url, has_attachment: true } : current)
+      showSuccess(`Attachment saved to TAS-${taskId}.`)
+      await loadPage()
+    } catch (error) {
+      if (request === detailRequest.current) setAttachmentError(normalizeError(error, 'Unable to upload attachment.'))
+    } finally {
+      setUploading(false)
+    }
   }
 
   const openCancelled = async () => {
@@ -978,7 +1004,23 @@ const TasksPage = () => {
 
       {totalTasks > 0 ? <footer className="task-pagination" aria-label="Task pagination"><span>Showing {(currentPage-1)*rowsPerPage+1}–{Math.min(currentPage*rowsPerPage,totalTasks)} of {totalTasks} tasks</span><label>Rows per page <select value={rowsPerPage} onChange={(event)=>setRowsPerPage(Number(event.target.value))}>{[10,25,50,100].map(size=><option key={size}>{size}</option>)}</select></label>{totalPages > 1 ? <nav><button title="Previous page" aria-label="Previous page" disabled={currentPage===1} onClick={()=>setCurrentPage(v=>v-1)}>‹</button>{Array.from(new Set([1,currentPage-1,currentPage,currentPage+1,totalPages]).values()).filter(v=>v>0&&v<=totalPages).sort((a,b)=>a-b).map((page,index,array)=><span key={page}>{index>0&&page-array[index-1]>1?<i>…</i>:null}<button aria-current={page===currentPage?'page':undefined} className={page===currentPage?'active':''} onClick={()=>setCurrentPage(page)}>{page}</button></span>)}<button title="Next page" aria-label="Next page" disabled={currentPage===totalPages} onClick={()=>setCurrentPage(v=>v+1)}>›</button></nav>:null}</footer> : null}
 
-      {detailsTask ? <div className="task-drawer-overlay" onMouseDown={() => setDetailsTask(null)}><aside className="task-drawer" aria-label="Task details" onMouseDown={(event) => event.stopPropagation()}><header><div><small>Task Details</small><h2>TAS-{detailsTask.id}</h2></div><button aria-label="Close task details" onClick={() => setDetailsTask(null)}>×</button></header><div className="task-drawer-body">{detailLoading ? <div className="task-detail-skeleton"><span/><span/><span/><span/></div> : <><section><h3>Task overview</h3><dl><dt>Status</dt><dd>{detailsTask.status.replace('_', ' ')}</dd><dt>Task Type</dt><dd>{taskTypeLabel(detailsTask.task_type, detailsTask.task_type_id) || '—'}</dd><dt>Candidate</dt><dd>{detailsTask.candidate || '—'}</dd><dt>Company / Client</dt><dd>{detailsTask.client || '—'}</dd><dt>Point of Contact</dt><dd>{detailsTask.poc || '—'}</dd><dt>Assigned To</dt><dd>{detailsTask.assigned_to_name || 'Unassigned'}</dd><dt>Due Date</dt><dd>{formatDisplayDate(detailsTask.due_date)}</dd><dt>Start Time</dt><dd>{formatTime(detailsTask.time_start)}</dd><dt>End Time</dt><dd>{formatTime(detailsTask.time_end)}</dd><dt>Duration</dt><dd>{detailsTask.duration ? `${detailsTask.duration} minutes` : '—'}</dd></dl></section><section><h3>Description</h3><div className="task-description" dangerouslySetInnerHTML={{__html: detailsTask.description || '<p>No description provided.</p>'}} /></section><section><h3>Attachments ({detailsTask.file_url ? 1 : 0})</h3>{detailsTask.file_url ? <div className="task-attachment"><BsPaperclip/><strong>{detailsTask.file_url.split('/').pop()}</strong><button onClick={() => void openTaskAttachment(detailsTask.id, detailsTask.file_url)}><BsDownload/> Open file</button></div> : <p>No attachments.</p>}</section></>}</div><footer><button className="button" onClick={() => void openAssign(detailsTask)}><BsPersonPlus/> Assign</button><button className="button button--primary" onClick={() => {setDetailsTask(null);void openEdit(detailsTask)}}><BsPencil/> Edit Task</button></footer></aside></div> : null}
+      {detailsTask ? createPortal(<div className="task-drawer-overlay" onMouseDown={() => setDetailsTask(null)}><aside className="task-drawer" aria-label="Task details" onMouseDown={(event) => event.stopPropagation()}><header><div><small>Task Details</small><h2>TAS-{detailsTask.id}</h2></div><button aria-label="Close task details" onClick={() => setDetailsTask(null)}>×</button></header><div className="task-drawer-body">{detailLoading ? <div className="task-detail-skeleton"><span/><span/><span/><span/></div> : <><section><h3>Task overview</h3><dl><dt>Status</dt><dd>{detailsTask.status.replace('_', ' ')}</dd><dt>Task Type</dt><dd>{taskTypeLabel(detailsTask.task_type, detailsTask.task_type_id) || '—'}</dd><dt>Candidate</dt><dd>{detailsTask.candidate || '—'}</dd><dt>Company / Client</dt><dd>{detailsTask.client || '—'}</dd><dt>Point of Contact</dt><dd>{detailsTask.poc || '—'}</dd><dt>Assigned To</dt><dd>{detailsTask.assigned_to_name || 'Unassigned'}</dd><dt>Due Date</dt><dd>{formatDisplayDate(detailsTask.due_date)}</dd><dt>Start Time</dt><dd>{formatTime(detailsTask.time_start)}</dd><dt>End Time</dt><dd>{formatTime(detailsTask.time_end)}</dd><dt>Duration</dt><dd>{detailsTask.duration ? `${detailsTask.duration} minutes` : '—'}</dd></dl></section><section><h3>Description</h3><div className="task-description" dangerouslySetInnerHTML={{__html: detailsTask.description || '<p>No description provided.</p>'}} /></section><section>
+        <h3>Latest attachment</h3>
+        {detailsTask.file_url ? <div className="task-attachment">
+          <BsPaperclip/><strong>{detailsTask.file_url.split('/').pop()?.replace(/^\d+_[a-f0-9]{13}_/i, '')}</strong>
+          <button onClick={() => void openTaskAttachment(detailsTask.id, detailsTask.file_url)}><BsDownload/> Open file</button>
+        </div> : !attachmentError && <p>No attachment saved for TAS-{detailsTask.id}.</p>}
+        {canManage && <label className="resume-input">
+          {uploading ? 'Uploading…' : 'Attach resume'}
+          <input type="file" disabled={uploading} accept=".pdf,.doc,.docx,.png,.jpg" onChange={event => {
+            const file = event.currentTarget.files?.[0]
+            event.currentTarget.value = ''
+            if (file) void attachResume(detailsTask.id, file)
+          }}/>
+          <small>PDF, Word, PNG or JPG. Selecting a file uploads it immediately.</small>
+        </label>}
+        {attachmentError && <p role="alert" className="text-danger">{attachmentError}</p>}
+      </section></>}</div><footer><button className="button" onClick={() => void openAssign(detailsTask)}><BsPersonPlus/> Assign</button><button className="button button--primary" onClick={() => {setDetailsTask(null);void openEdit(detailsTask)}}><BsPencil/> Edit Task</button></footer></aside></div>, document.body) : null}
 
       {isFormOpen ? (
         <div className="modal-overlay">

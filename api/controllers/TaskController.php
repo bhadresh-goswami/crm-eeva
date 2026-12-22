@@ -751,12 +751,13 @@ class TaskController {
             $task_id = $conn->lastInsertId();
 
             // ✅ FILE UPLOAD
-            $this->handleFileUpload($conn, $task_id, $user_id);
+            $attachment = $this->handleFileUpload($conn, $task_id, $user_id);
 
             $conn->commit();
 
             echo json_encode([
                 "message" => "Task created",
+                "file_url" => $attachment,
                 "task_id" => $task_id,
                 "end_time" => $end_time
             ]);
@@ -925,6 +926,7 @@ class TaskController {
     }
 
     public function detail(int $taskId): void {
+        header('Cache-Control: private, no-store');
         $db = new Database(); $conn = $db->connect();
         $stmt = $conn->prepare("SELECT t.*, COALESCE(c.company_name,c.name) client_name, cand.name candidate_name, p.name poc_name, ts.name status, tt.name task_type, ps.name payment_status, ta.user_id assigned_to_id, u.name assigned_to_name, tf.file_url FROM tasks t LEFT JOIN clients c ON c.id=t.client_id LEFT JOIN candidates cand ON cand.id=t.candidate_id LEFT JOIN client_pocs p ON p.id=t.poc_id LEFT JOIN task_status_master ts ON ts.id=t.status_id LEFT JOIN task_types tt ON tt.id=t.task_type_id LEFT JOIN payment_status_master ps ON ps.id=t.payment_status_id LEFT JOIN task_assignments ta ON ta.task_id=t.id AND ta.is_active=1 LEFT JOIN users u ON u.id=ta.user_id LEFT JOIN task_files tf ON tf.id=(SELECT MAX(tf2.id) FROM task_files tf2 WHERE tf2.task_id=t.id) WHERE t.id=? LIMIT 1");
         $stmt->execute([$taskId]); $task = $stmt->fetch(PDO::FETCH_ASSOC);
@@ -1463,12 +1465,12 @@ class TaskController {
             ]);
 
             // FILE
-            $this->handleFileUpload($conn, $payload['task_id'], $user_id);
+            $attachment = $this->handleFileUpload($conn, $payload['task_id'], $user_id);
 
             $conn->commit();
             EmailService::sendTaskNotification((int)$payload['task_id'], 'updated', null, (int)$user_id);
 
-            echo json_encode(["success" => true, "message" => "Task updated"]);
+            echo json_encode(["success" => true, "message" => "Task updated", "file_url" => $attachment]);
 
         } catch (Exception $e) {
             $failedTaskId = $_POST['task_id'] ?? ($payload['task_id'] ?? null);
@@ -1487,9 +1489,48 @@ class TaskController {
 
 
     // ================= FILE HANDLER =================
-    private function handleFileUpload($conn, $task_id, $user_id) {
+    public function uploadFile(int $actor): void {
+        $taskId = filter_var($_POST['task_id'] ?? null, FILTER_VALIDATE_INT);
+        if (!$taskId || $taskId < 1 || !$actor) {
+            http_response_code(422);
+            echo json_encode(['message'=>'A valid task and user are required. Check the upload size.']);
+            return;
+        }
+        $conn = (new Database())->connect();
+        try {
+            $conn->beginTransaction();
+            $stmt = $conn->prepare('SELECT id FROM tasks WHERE id=? FOR UPDATE');
+            $stmt->execute([$taskId]);
+            if (!$stmt->fetchColumn()) {
+                $conn->rollBack();
+                http_response_code(404);
+                echo json_encode(['message'=>'Task not found.']);
+                return;
+            }
+            $file = $this->handleFileUpload($conn, $taskId, $actor, true);
+            $conn->commit();
+            echo json_encode(['success'=>true,'task_id'=>$taskId,'file_url'=>$file]);
+        } catch (Throwable $e) {
+            if ($conn->inTransaction()) $conn->rollBack();
+            $invalid = $e instanceof InvalidArgumentException;
+            http_response_code($invalid ? 422 : 500);
+            error_log('Task upload failed for '.$taskId.': '.$e->getMessage());
+            echo json_encode(['message'=>$invalid ? $e->getMessage() : 'Upload failed. Check server storage and permissions.']);
+        }
+    }
 
-        if (!isset($_FILES['files'])) return;
+    private function handleFileUpload($conn, $task_id, $user_id, bool $required = false): ?string {
+
+        $required = $required || !empty($_POST['attachment_expected']);
+        $missing = 'The server did not receive the attachment. Check the PHP upload limit and try again.';
+        if (!isset($_FILES['files'])) {
+            if ($required) throw new InvalidArgumentException($missing);
+            return null;
+        }
+        $fileName = null;
+        if (!is_array($_FILES['files']['tmp_name'] ?? null)) {
+            throw new InvalidArgumentException('Invalid file upload. Please select the attachment again.');
+        }
 
         $uploadDir = dirname(__DIR__) . "/supporting-document/";
         if (!file_exists($uploadDir)) mkdir($uploadDir, 0755, true);
@@ -1520,8 +1561,12 @@ class TaskController {
                 VALUES (?, ?, ?)
             ");
 
-            $stmt->execute([$task_id, $fileName, $user_id]);
+            if (!$stmt->execute([$task_id, $fileName, $user_id]) || $stmt->rowCount() !== 1) {
+                throw new RuntimeException('Could not link attachment to task.');
+            }
         }
+        if ($required && !$fileName) throw new InvalidArgumentException($missing);
+        return $fileName;
     }
 
 
