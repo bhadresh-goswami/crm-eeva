@@ -232,12 +232,7 @@ const normalizeTask = (raw: UnknownMap): TaskRecord => ({
   status: String(raw.status ?? 'pending').trim().toLowerCase(),
   assigned_to_id: asNullableNumber(raw.assigned_to_id ?? raw.expert_id),
   assigned_to_name: String(raw.assigned_to_name ?? raw.assigned_to ?? raw.expert_name ?? '').trim(),
-  file_url: (() => {
-    const value = String(raw.file ?? raw.file_url ?? raw.attachment ?? raw.attachment_url ?? raw.uploaded_file ?? '').trim()
-    if (!value) return ''
-    if (value.startsWith('http://') || value.startsWith('https://')) return value
-    return `${FILE_BASE_URL}/${value}`
-  })(),
+  file_url: String(raw.file_url || raw.file || raw.attachment || raw.attachment_url || raw.uploaded_file || '').trim(),
   has_attachment: Boolean(raw.has_attachment ?? raw.file ?? raw.file_url ?? raw.attachment),
   resume_url: (() => {
     const value = String(raw.resume_url ?? raw.resume ?? raw.candidate_resume ?? raw.cv_url ?? '').trim()
@@ -366,6 +361,7 @@ const submitTask = async (path: '/tasks/create' | '/tasks/update', payload: Task
     throwIfApiError(response)
     return
   } catch (error) {
+    if (payload.attachment) throw error
     if (error instanceof Error && error.message.trim()) {
       const shouldFallback =
         (!payload.attachment && path === '/tasks/update') ||

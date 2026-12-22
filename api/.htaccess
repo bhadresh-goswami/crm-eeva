@@ -1,3 +1,5 @@
 RewriteEngine On
+# Uploaded task documents must go through the authenticated file endpoint.
+RewriteRule ^supporting-document/[0-9]+_[0-9a-f]{13}_ [F,L,NC]
 RewriteCond %{REQUEST_FILENAME} !-f
 RewriteRule ^(.*)$ index.php [QSA,L]

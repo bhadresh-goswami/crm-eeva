@@ -635,7 +635,7 @@ const RoleDashboard = ({ roleLabel, mode }: RoleDashboardProps) => {
         isOpen={Boolean(viewingTask)}
         role={mode === 'expert' ? 'expert' : 'admin'}
         task={viewingTask ? {
-          taskId: Number(viewingTask.id),
+          taskId: Number(viewingTask.id), fileUrl: viewingTask.fileUrl,
           title: viewingTask.title,
           status: viewingTask.status,
           candidateName: viewingTask.candidate || '—',

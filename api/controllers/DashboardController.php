@@ -173,6 +173,7 @@ class DashboardController {
                 t.start_time,
                 t.end_time,
                 COALESCE(tt.name, '') as support_type,
+                (SELECT f.file_url FROM task_files f WHERE f.task_id=t.id ORDER BY f.id DESC LIMIT 1) AS file_url,
 
                 COALESCE(cl.company_name, cl.name, '') as company_name,
                 COALESCE(cl.company_name, cl.name, '') as client_name,
@@ -219,7 +220,7 @@ class DashboardController {
         $tasks = $stmt->fetchAll(PDO::FETCH_ASSOC);
 
         foreach ($tasks as &$task) {
-            $task['short_description'] = substr(strip_tags($task['description']), 0, 80) . '...';
+            $task['short_description'] = substr(strip_tags($task['description'] ?? ''), 0, 80) . '...';
         }
 
         error_log("[DashboardController::tasksByStatus] input_status={$status}; input_date={$date}; rows=" . count($tasks));

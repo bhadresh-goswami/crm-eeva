@@ -128,7 +128,7 @@ class TaskController {
                 $fileUrlExpr = "COALESCE(t.uploaded_file, '')";
             }
             if ($hasTaskFilesFileUrl) {
-                $fileUrlExpr = "COALESCE(NULLIF({$fileUrlExpr}, ''), COALESCE(tf_latest.file_url, ''))";
+                $fileUrlExpr = "COALESCE(NULLIF(tf_latest.file_url, ''), {$fileUrlExpr})";
             }
             $feedbackOverallExpr = $hasFeedbackOverall ? 'COALESCE(tfb.overall, 0)' : '0';
 
@@ -633,32 +633,51 @@ class TaskController {
         echo json_encode(["success" => false, "message" => "Something went wrong. Please try again."]);
     }
 }
-public function downloadFile() {
+    public function downloadFile(array $user): void {
+        $id = (int)($user['id'] ?? 0);
+        $file = $_GET['file'] ?? '';
+        if (!$id || !is_string($file) || $file === '' || basename($file) !== $file || preg_match('/[\x00-\x1f"\\\\]/', $file)) {
+            http_response_code(400);
+            echo json_encode(['message'=>'Invalid attachment request.']);
+            return;
+        }
 
-    if (!isset($_GET['file'])) {
-        echo json_encode(["error" => "File missing"]);
-        return;
+        $conn = (new Database())->connect();
+        // Resolve the stored name, including older records with a directory prefix.
+        $sql = "SELECT tf.file_url FROM task_files tf WHERE SUBSTRING_INDEX(tf.file_url,'/',-1) = ?";
+        $params = [$file];
+        if (isset($_GET['task_id'])) {
+            $sql .= ' AND tf.task_id = ?';
+            $params[] = (int)$_GET['task_id'];
+        }
+        if (!in_array($user['role'], ['admin','manager','coordinator'], true)) {
+            $scope = $this->getHierarchyUserIds($conn, $id);
+            $sql .= ' AND EXISTS (SELECT 1 FROM task_assignments a
+                WHERE a.task_id=tf.task_id AND a.is_active=1 AND a.user_id IN ('
+                . implode(',', array_fill(0,count($scope),'?')) . '))';
+            $params = array_merge($params, $scope);
+        }
+        $stmt = $conn->prepare($sql . ' ORDER BY tf.id DESC LIMIT 1');
+        $stmt->execute($params);
+        $stored = $stmt->fetchColumn();
+        $dir = dirname(__DIR__) . '/supporting-document';
+        $path = $dir . '/' . $file;
+        if (!$stored || basename($stored) !== $file || !is_file($path) || is_link($path) || !is_readable($path)) {
+            http_response_code(404);
+            echo json_encode(['message'=>'Attachment unavailable. Check the task assignment or ask the uploader to attach the file again.']);
+            return;
+        }
+
+        $mime = function_exists('mime_content_type') ? mime_content_type($path) : null;
+        $preview = in_array($mime, ['application/pdf','image/png','image/jpeg'], true);
+        header('Cache-Control: private, no-store');
+        header('X-Content-Type-Options: nosniff');
+        header('Content-Type: ' . ($preview ? $mime : 'application/octet-stream'));
+        header('Content-Disposition: ' . ($preview ? 'inline' : 'attachment') . '; filename="' . $file . '"');
+        header('Content-Length: ' . filesize($path));
+        readfile($path);
     }
 
-    $file = basename($_GET['file']); // 🔐 prevent path traversal
-
-    $filePath = dirname(__DIR__) . "/supporting-document/" . $file;
-
-    if (!file_exists($filePath)) {
-        http_response_code(404);
-        echo json_encode(["error" => "File not found"]);
-        return;
-    }
-
-    // FORCE DOWNLOAD
-    header("Content-Description: File Transfer");
-    header("Content-Type: application/octet-stream");
-    header("Content-Disposition: attachment; filename=\"" . $file . "\"");
-    header("Content-Length: " . filesize($filePath));
-
-    readfile($filePath);
-    exit;
-}
     // ================= CREATE =================
     public function create($user_id = 1, $user_role = '') {
 
@@ -743,9 +762,11 @@ public function downloadFile() {
             ]);
 
         } catch (Exception $e) {
-            $conn->rollback();
+            if ($conn->inTransaction()) $conn->rollBack();
+            http_response_code($e instanceof InvalidArgumentException ? 422 : 500);
             LoggerService::logError('Task create failed', ['error' => $e->getMessage()]);
-            echo json_encode(["success" => false, "message" => "Something went wrong. Please try again."]);
+            echo json_encode(['success'=>false, 'message'=>$e instanceof InvalidArgumentException
+                ? $e->getMessage() : 'Task could not be saved. Check the attachment and try again.']);
         }
     }
 
@@ -789,7 +810,7 @@ public function downloadFile() {
                 tt.name AS task_type,
                 ta.user_id AS assigned_to_id,
                 u.name AS assigned_to_name,
-                CASE WHEN tf.id IS NULL THEN 0 ELSE 1 END AS has_attachment
+                tf.file_url, CASE WHEN tf.id IS NULL THEN 0 ELSE 1 END AS has_attachment
 
             FROM tasks t
             LEFT JOIN clients c ON t.client_id = c.id
@@ -798,7 +819,7 @@ public function downloadFile() {
             LEFT JOIN task_types tt ON t.task_type_id = tt.id
             LEFT JOIN task_assignments ta ON ta.task_id = t.id AND ta.is_active = 1
             LEFT JOIN users u ON ta.user_id = u.id
-            LEFT JOIN (SELECT task_id, MAX(id) AS id FROM task_files GROUP BY task_id) tf ON tf.task_id = t.id
+            LEFT JOIN task_files tf ON tf.id=(SELECT MAX(f.id) FROM task_files f WHERE f.task_id=t.id)
 
             WHERE 1=1
         ";
@@ -1458,8 +1479,9 @@ public function downloadFile() {
                 'task_id' => $failedTaskId,
                 'error' => $e->getMessage()
             ]);
-            http_response_code(500);
-            echo json_encode(["success" => false, "message" => "Something went wrong. Please try again."]);
+            http_response_code($e instanceof InvalidArgumentException ? 422 : 500);
+            echo json_encode(['success'=>false, 'message'=>$e instanceof InvalidArgumentException
+                ? $e->getMessage() : 'Task could not be saved. Check the attachment and try again.']);
         }
     }
 
@@ -1474,18 +1496,24 @@ public function downloadFile() {
 
         foreach ($_FILES['files']['tmp_name'] as $key => $tmp) {
 
-            if ($_FILES['files']['size'][$key] == 0) continue;
+            $error = $_FILES['files']['error'][$key] ?? UPLOAD_ERR_OK;
+            if ($error === UPLOAD_ERR_NO_FILE) continue;
+            if ($error !== UPLOAD_ERR_OK || !$_FILES['files']['size'][$key]) {
+                throw new InvalidArgumentException('Resume upload failed. Check the file size and try again.');
+            }
 
             $name = $_FILES['files']['name'][$key];
             $ext = strtolower(pathinfo($name, PATHINFO_EXTENSION));
 
             if (!in_array($ext, ['pdf','doc','docx','png','jpg'])) {
-                throw new Exception("Invalid file type");
+                throw new InvalidArgumentException('Use a PDF, DOC, DOCX, PNG or JPG file.');
             }
 
             $fileName = time() . "_" . uniqid() . "_" . preg_replace("/[^a-zA-Z0-9.]/", "_", $name);
 
-            move_uploaded_file($tmp, $uploadDir . $fileName);
+            if (!move_uploaded_file($tmp, $uploadDir . $fileName)) {
+                throw new RuntimeException('Could not store task attachment');
+            }
 
             $stmt = $conn->prepare("
                 INSERT INTO task_files (task_id, file_url, uploaded_by)

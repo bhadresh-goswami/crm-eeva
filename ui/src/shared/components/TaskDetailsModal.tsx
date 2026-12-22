@@ -1,3 +1,4 @@
+import { openTaskAttachment } from '../../api/taskAttachment'
 import { taskTypeLabel } from '../../utils/taskTypeLabels'
 import type { ReactNode } from 'react'
 import AnimatedModal from './AnimatedModal'
@@ -7,6 +8,7 @@ import { formatDualTimezone } from '../../utils/timezone'
 type TaskDetailRole = 'manager' | 'admin' | 'expert'
 
 type TaskDetailData = {
+  fileUrl?: string
   taskId: number
   title: string
   status: string
@@ -130,6 +132,7 @@ const TaskDetailsModal = ({ isOpen, role, task, onClose, headerActions, comments
             ) : null}
           </section>
 
+          {task.fileUrl && <button type="button" className="button" onClick={() => void openTaskAttachment(task.taskId, task.fileUrl!)}>Open resume / attachment</button>}
           <TaskCommentsPanel taskId={task.taskId} refreshKey={commentsRefreshKey} />
         </div>
       </div>

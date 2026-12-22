@@ -1,3 +1,4 @@
+import { openTaskAttachment } from '../../../api/taskAttachment'
 import { taskTypeLabel } from '../../../utils/taskTypeLabels'
 import { useEffect, useMemo, useState } from 'react'
 import { NavLink } from 'react-router-dom'
@@ -449,7 +450,7 @@ const ManagerDashboard = () => {
                     <td>{task.dueDate?.slice(0, 10) || '—'}</td>
                     <td><StatusBadge status={task.status} /></td>
                     <td className="dashboard-time">{task.startTime && task.endTime ? `${formatToAmPm(task.startTime)} – ${formatToAmPm(task.endTime)}` : '—'}</td>
-                    <td>{task.fileUrl ? <a className="task-file" href={task.fileUrl} target="_blank" rel="noreferrer" title="Open file"><FaFile /></a> : '—'}</td>
+                    <td>{task.fileUrl ? <button type="button" className="task-file" onClick={() => void openTaskAttachment(task.id, task.fileUrl!)} title="Open resume / attachment"><FaFile /></button> : '—'}</td>
                   </tr>
                 )
               })
@@ -620,7 +621,7 @@ const ManagerDashboard = () => {
         isOpen={Boolean(detailTask)}
         role="manager"
         task={detailTask ? {
-          taskId: Number(detailTask.id),
+          taskId: Number(detailTask.id), fileUrl: detailTask.fileUrl,
           title: detailTask.title,
           status: detailTask.status,
           candidateName: detailTask.candidate || '—',

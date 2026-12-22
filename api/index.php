@@ -419,7 +419,8 @@ elseif ($uri === "/tasks/upload" && $method === "POST") {
     (new TaskController())->uploadFile($actorUserId);
 }
 elseif ($uri === "/tasks/file" && $method === "GET") {
-    (new TaskController())->downloadFile();
+    authorize($user,['admin','manager','coordinator','expert','technical expert','expertlead','technical lead']);
+    (new TaskController())->downloadFile((array)$user);
 }
 elseif ($uri === "/tasks/last-update" && $method === "GET") {
     authorize($user,['admin','manager','coordinator','expert','expertlead','technical expert']);

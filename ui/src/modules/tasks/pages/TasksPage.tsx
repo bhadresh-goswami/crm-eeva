@@ -4,7 +4,7 @@ import { BsDownload, BsEye, BsPencil, BsPersonPlus, BsSearch, BsCalendarCheck, B
 import './TasksPage.css'
 import { getClients, type ClientItem } from '../../clients/api/clientsApi'
 import { useAuth } from '../../../context/AuthContext'
-import { apiFetch } from '../../../api/client'
+import { openTaskAttachment } from '../../../api/taskAttachment'
 import { useAlert } from '../../../shared/alerts/useAlert'
 import AssignTaskModal from '../../../shared/components/AssignTaskModal'
 import ManagerWorkspaceHeader from '../../../shared/components/ManagerWorkspaceHeader'
@@ -612,6 +612,7 @@ const TasksPage = () => {
         showSuccess('Task created successfully.')
       } else if (activeTask) {
         await updateTask({ ...payload, id: activeTask.id })
+        detailCache.current.delete(activeTask.id)
         showSuccess('Task updated successfully.')
       }
       setIsFormOpen(false)
@@ -754,24 +755,6 @@ const TasksPage = () => {
     } finally {
       setStatusActionTaskId(null)
     }
-  }
-
-  const handleDownloadFile = async (fileUrl: string) => {
-    const filename = fileUrl.split('/').pop()
-    if (!filename) return
-
-    const response = await apiFetch(`/tasks/file?file=${encodeURIComponent(filename)}`)
-    if (!response.ok) throw new Error('Failed to download file')
-
-    const blob = await response.blob()
-    const url = URL.createObjectURL(blob)
-    const link = document.createElement('a')
-    link.href = url
-    link.download = filename
-    document.body.appendChild(link)
-    link.click()
-    link.remove()
-    URL.revokeObjectURL(url)
   }
 
   const execEditorCommand = (command: string, value?: string) => {
@@ -941,15 +924,15 @@ const TasksPage = () => {
                           >
                             👤
                           </button>
-                          {task.resume_url ? (
+                          {task.file_url || task.resume_url ? (
                             <button
                               className="btn btn-outline-secondary btn-sm d-inline-flex align-items-center gap-1"
                               type="button"
-                              title="Download Resume"
-                              onClick={() => window.open(task.resume_url, '_blank', 'noopener,noreferrer')}
+                              title="Open Resume"
+                              onClick={() => task.file_url ? void openTaskAttachment(task.id, task.file_url) : window.open(task.resume_url, '_blank', 'noopener,noreferrer')}
                             >
                               <BsDownload />
-                              <span>Download Resume</span>
+                              <span>Open Resume</span>
                             </button>
                           ) : null}
                         </div>
@@ -976,9 +959,9 @@ const TasksPage = () => {
                           <button
                             className="button users-icon-btn action-btn"
                             type="button"
-                            title={task.file_url ? 'Download file' : 'View attachment details'}
-                            aria-label={task.file_url ? 'Download task attachment' : 'View task attachment details'}
-                            onClick={() => task.file_url ? void handleDownloadFile(task.file_url) : openDetails(task)}
+                            title={task.file_url ? 'Open task attachment' : 'View attachment details'}
+                            aria-label={task.file_url ? 'Open task attachment' : 'View task attachment details'}
+                            onClick={() => task.file_url ? void openTaskAttachment(task.id, task.file_url) : openDetails(task)}
                           >
                             📎
                           </button>
@@ -995,7 +978,7 @@ const TasksPage = () => {
 
       {totalTasks > 0 ? <footer className="task-pagination" aria-label="Task pagination"><span>Showing {(currentPage-1)*rowsPerPage+1}–{Math.min(currentPage*rowsPerPage,totalTasks)} of {totalTasks} tasks</span><label>Rows per page <select value={rowsPerPage} onChange={(event)=>setRowsPerPage(Number(event.target.value))}>{[10,25,50,100].map(size=><option key={size}>{size}</option>)}</select></label>{totalPages > 1 ? <nav><button title="Previous page" aria-label="Previous page" disabled={currentPage===1} onClick={()=>setCurrentPage(v=>v-1)}>‹</button>{Array.from(new Set([1,currentPage-1,currentPage,currentPage+1,totalPages]).values()).filter(v=>v>0&&v<=totalPages).sort((a,b)=>a-b).map((page,index,array)=><span key={page}>{index>0&&page-array[index-1]>1?<i>…</i>:null}<button aria-current={page===currentPage?'page':undefined} className={page===currentPage?'active':''} onClick={()=>setCurrentPage(page)}>{page}</button></span>)}<button title="Next page" aria-label="Next page" disabled={currentPage===totalPages} onClick={()=>setCurrentPage(v=>v+1)}>›</button></nav>:null}</footer> : null}
 
-      {detailsTask ? <div className="task-drawer-overlay" onMouseDown={() => setDetailsTask(null)}><aside className="task-drawer" aria-label="Task details" onMouseDown={(event) => event.stopPropagation()}><header><div><small>Task Details</small><h2>TAS-{detailsTask.id}</h2></div><button aria-label="Close task details" onClick={() => setDetailsTask(null)}>×</button></header><div className="task-drawer-body">{detailLoading ? <div className="task-detail-skeleton"><span/><span/><span/><span/></div> : <><section><h3>Task overview</h3><dl><dt>Status</dt><dd>{detailsTask.status.replace('_', ' ')}</dd><dt>Task Type</dt><dd>{taskTypeLabel(detailsTask.task_type, detailsTask.task_type_id) || '—'}</dd><dt>Candidate</dt><dd>{detailsTask.candidate || '—'}</dd><dt>Company / Client</dt><dd>{detailsTask.client || '—'}</dd><dt>Point of Contact</dt><dd>{detailsTask.poc || '—'}</dd><dt>Assigned To</dt><dd>{detailsTask.assigned_to_name || 'Unassigned'}</dd><dt>Due Date</dt><dd>{formatDisplayDate(detailsTask.due_date)}</dd><dt>Start Time</dt><dd>{formatTime(detailsTask.time_start)}</dd><dt>End Time</dt><dd>{formatTime(detailsTask.time_end)}</dd><dt>Duration</dt><dd>{detailsTask.duration ? `${detailsTask.duration} minutes` : '—'}</dd></dl></section><section><h3>Description</h3><div className="task-description" dangerouslySetInnerHTML={{__html: detailsTask.description || '<p>No description provided.</p>'}} /></section><section><h3>Attachments ({detailsTask.file_url ? 1 : 0})</h3>{detailsTask.file_url ? <div className="task-attachment"><BsPaperclip/><strong>{detailsTask.file_url.split('/').pop()}</strong><button onClick={() => void handleDownloadFile(detailsTask.file_url)}><BsDownload/> Download</button></div> : <p>No attachments.</p>}</section></>}</div><footer><button className="button" onClick={() => void openAssign(detailsTask)}><BsPersonPlus/> Assign</button><button className="button button--primary" onClick={() => {setDetailsTask(null);void openEdit(detailsTask)}}><BsPencil/> Edit Task</button></footer></aside></div> : null}
+      {detailsTask ? <div className="task-drawer-overlay" onMouseDown={() => setDetailsTask(null)}><aside className="task-drawer" aria-label="Task details" onMouseDown={(event) => event.stopPropagation()}><header><div><small>Task Details</small><h2>TAS-{detailsTask.id}</h2></div><button aria-label="Close task details" onClick={() => setDetailsTask(null)}>×</button></header><div className="task-drawer-body">{detailLoading ? <div className="task-detail-skeleton"><span/><span/><span/><span/></div> : <><section><h3>Task overview</h3><dl><dt>Status</dt><dd>{detailsTask.status.replace('_', ' ')}</dd><dt>Task Type</dt><dd>{taskTypeLabel(detailsTask.task_type, detailsTask.task_type_id) || '—'}</dd><dt>Candidate</dt><dd>{detailsTask.candidate || '—'}</dd><dt>Company / Client</dt><dd>{detailsTask.client || '—'}</dd><dt>Point of Contact</dt><dd>{detailsTask.poc || '—'}</dd><dt>Assigned To</dt><dd>{detailsTask.assigned_to_name || 'Unassigned'}</dd><dt>Due Date</dt><dd>{formatDisplayDate(detailsTask.due_date)}</dd><dt>Start Time</dt><dd>{formatTime(detailsTask.time_start)}</dd><dt>End Time</dt><dd>{formatTime(detailsTask.time_end)}</dd><dt>Duration</dt><dd>{detailsTask.duration ? `${detailsTask.duration} minutes` : '—'}</dd></dl></section><section><h3>Description</h3><div className="task-description" dangerouslySetInnerHTML={{__html: detailsTask.description || '<p>No description provided.</p>'}} /></section><section><h3>Attachments ({detailsTask.file_url ? 1 : 0})</h3>{detailsTask.file_url ? <div className="task-attachment"><BsPaperclip/><strong>{detailsTask.file_url.split('/').pop()}</strong><button onClick={() => void openTaskAttachment(detailsTask.id, detailsTask.file_url)}><BsDownload/> Open file</button></div> : <p>No attachments.</p>}</section></>}</div><footer><button className="button" onClick={() => void openAssign(detailsTask)}><BsPersonPlus/> Assign</button><button className="button button--primary" onClick={() => {setDetailsTask(null);void openEdit(detailsTask)}}><BsPencil/> Edit Task</button></footer></aside></div> : null}
 
       {isFormOpen ? (
         <div className="modal-overlay">
@@ -1116,9 +1099,9 @@ const TasksPage = () => {
                 <input value="Pending" readOnly />
               </label>
               <label className="auth-card__field" style={{ gridColumn: '1 / -1' }}>
-                File Upload (Optional)
+                Resume or attachment (PDF, DOC, DOCX, PNG, JPG)
                 <input
-                  type="file"
+                  type="file" accept=".pdf,.doc,.docx,.png,.jpg"
                   onChange={(event) => {
                     const file = event.target.files?.[0] ?? null
                     setFormState((prev) => ({ ...prev, attachment: file }))
@@ -1213,7 +1196,7 @@ const TasksPage = () => {
                         <td>{formatTime(task.time_end)}</td>
                         <td>
                           {task.file_url ? (
-                            <button className="button users-icon-btn action-btn" type="button" title="Download file" onClick={() => void handleDownloadFile(task.file_url)}>
+                            <button className="button users-icon-btn action-btn" type="button" title="Open task attachment" onClick={() => void openTaskAttachment(task.id, task.file_url)}>
                               📎
                             </button>
                           ) : '—'}

@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState, type CSSProperties } from 'react'
 import { BsDownload } from 'react-icons/bs'
-import { apiFetch } from '../../../api/client'
+import { openTaskAttachment } from '../../../api/taskAttachment'
 import { checkExpertActiveTask, endExpertTask, startExpertTask, type EndTaskStatus, type ExpertTaskItem } from '../api/expertTasksApi'
 import TaskDetailsModal from '../../../shared/components/TaskDetailsModal'
 import { useAlert } from '../../../shared/alerts/useAlert'
@@ -174,24 +174,6 @@ const ExpertTaskTable = ({ tasks, loading, error, emptyText, currentUserId, onTa
   const statusOptions = Array.from(new Set(mapped.map((item) => item.displayStatus)))
   const cellClampStyle: CSSProperties = { whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', maxWidth: 220, fontSize: 13, lineHeight: 1.35 }
 
-  const downloadFile = async (fileRef: string) => {
-    if (!fileRef) return
-    const normalized = fileRef.trim()
-    const fileName = normalized.split('/').pop() ?? ''
-    if (!fileName) return
-    const response = await apiFetch(`/tasks/file?file=${encodeURIComponent(fileName)}`)
-    if (!response.ok) return
-    const blob = await response.blob()
-    const url = URL.createObjectURL(blob)
-    const link = document.createElement('a')
-    link.href = url
-    link.download = fileName
-    document.body.appendChild(link)
-    link.click()
-    link.remove()
-    URL.revokeObjectURL(url)
-  }
-
   const canStartTask = (task: (ExpertTaskItem & { displayStatus: string })) => {
     const isMine = task.is_own_task === 1 || task.assigned_to_id === currentUserId
     const startableStatus = task.displayStatus === 'Pending' || task.displayStatus === 'Assigned'
@@ -259,7 +241,7 @@ const ExpertTaskTable = ({ tasks, loading, error, emptyText, currentUserId, onTa
     <div className="d-flex align-items-center gap-2" style={{ display: 'inline-flex', flexWrap: 'nowrap', whiteSpace: 'nowrap' }}>
       <button className="button" title="View task details" onClick={() => setViewTaskId(task.task_id)} style={{ width: 32, height: 32, minWidth: 32, padding: 0, cursor: 'pointer' }}>👁</button>
       {getResumeUrl(task) ? <button className="btn btn-outline-secondary btn-sm" title="Download Resume" onClick={() => window.open(getResumeUrl(task), '_blank', 'noopener,noreferrer')} style={{ width: 32, height: 32, padding: 0 }}><BsDownload size={14} /></button> : null}
-      {task.file_url ? <button className="button" title="Download file" onClick={() => void downloadFile(task.file_url)} style={{ width: 32, height: 32, minWidth: 32, padding: 0 }}>⬇</button> : null}
+      {task.file_url ? <button className="button" title="Open task attachment" onClick={() => void openTaskAttachment(task.task_id, task.file_url)} style={{ width: 32, height: 32, minWidth: 32, padding: 0 }}>⬇</button> : null}
       {(task.displayStatus === 'Pending' || task.displayStatus === 'Assigned') ? <button className="button button--primary" title={disableStartTooltip} disabled={startDisabled} onClick={() => setStartTaskId(task.task_id)} style={{ height: 32, padding: '0 10px' }}>▶ Start</button> : null}
       {canEndTask(task) ? <button className="button button--primary" title="End task" onClick={() => openEndTaskModal(task.task_id)} style={{ height: 32, padding: '0 10px' }}>✅ End</button> : null}
     </div>
@@ -269,7 +251,7 @@ const ExpertTaskTable = ({ tasks, loading, error, emptyText, currentUserId, onTa
   //   <div className="d-flex align-items-center gap-2" style={{ display: 'inline-flex', flexWrap: 'nowrap', whiteSpace: 'nowrap' }}>
   //     <button className="button" title="View task details" onClick={() => setViewTaskId(task.task_id)} style={{ width: 32, height: 32, minWidth: 32, padding: 0, cursor: 'pointer' }}>👁</button>
   //     {getResumeUrl(task) ? <button className="btn btn-outline-secondary btn-sm" title="Download Resume" onClick={() => window.open(getResumeUrl(task), '_blank', 'noopener,noreferrer')} style={{ width: 32, height: 32, padding: 0 }}><BsDownload size={14} /></button> : null}
-  //     {task.file_url ? <button className="button" title="Download file" onClick={() => void downloadFile(task.file_url)} style={{ width: 32, height: 32, minWidth: 32, padding: 0 }}>⬇</button> : null}
+  //     {task.file_url ? <button className="button" title="Open task attachment" onClick={() => void openTaskAttachment(task.task_id, task.file_url)} style={{ width: 32, height: 32, minWidth: 32, padding: 0 }}>⬇</button> : null}
   //     {(task.displayStatus === 'Pending' || task.displayStatus === 'Assigned') ? <button className="button button--primary" title={disableStartTooltip} disabled={startDisabled} onClick={() => setStartTaskId(task.task_id)} style={{ height: 32, padding: '0 10px' }}>▶ Start</button> : null}
   //     {canEndTask(task) ? <button className="button button--primary" title="End task" onClick={() => openEndTaskModal(task.task_id)} style={{ height: 32, padding: '0 10px' }}>✅ End</button> : null}
   //   </div>
@@ -279,7 +261,7 @@ const ExpertTaskTable = ({ tasks, loading, error, emptyText, currentUserId, onTa
   //   <div className="d-flex align-items-center gap-2" style={{ display: 'inline-flex', flexWrap: 'nowrap', whiteSpace: 'nowrap' }}>
   //     <button className="button" title="View task details" onClick={() => setViewTaskId(task.task_id)} style={{ width: 32, height: 32, minWidth: 32, padding: 0, cursor: 'pointer' }}>👁</button>
   //     {getResumeUrl(task) ? <button className="btn btn-outline-secondary btn-sm" title="Download Resume" onClick={() => window.open(getResumeUrl(task), '_blank', 'noopener,noreferrer')} style={{ width: 32, height: 32, padding: 0 }}><BsDownload size={14} /></button> : null}
-  //     {task.file_url ? <button className="button" title="Download file" onClick={() => void downloadFile(task.file_url)} style={{ width: 32, height: 32, minWidth: 32, padding: 0 }}>⬇</button> : null}
+  //     {task.file_url ? <button className="button" title="Open task attachment" onClick={() => void openTaskAttachment(task.task_id, task.file_url)} style={{ width: 32, height: 32, minWidth: 32, padding: 0 }}>⬇</button> : null}
   //     {(task.displayStatus === 'Pending' || task.displayStatus === 'Assigned') ? <button className="button button--primary" title={disableStartTooltip} disabled={startDisabled} onClick={() => setStartTaskId(task.task_id)} style={{ height: 32, padding: '0 10px' }}>▶ Start</button> : null}
   //     {canEndTask(task) ? <button className="button button--primary" title="End task" onClick={() => openEndTaskModal(task.task_id)} style={{ height: 32, padding: '0 10px' }}>✅ End</button> : null}
   //   </div>
@@ -289,7 +271,7 @@ const ExpertTaskTable = ({ tasks, loading, error, emptyText, currentUserId, onTa
   //   <div className="d-flex align-items-center gap-2" style={{ display: 'inline-flex', flexWrap: 'nowrap', whiteSpace: 'nowrap' }}>
   //     <button className="button" title="View task details" onClick={() => setViewTaskId(task.task_id)} style={{ width: 32, height: 32, minWidth: 32, padding: 0, cursor: 'pointer' }}>👁</button>
   //     {getResumeUrl(task) ? <button className="btn btn-outline-secondary btn-sm" title="Download Resume" onClick={() => window.open(getResumeUrl(task), '_blank', 'noopener,noreferrer')} style={{ width: 32, height: 32, padding: 0 }}><BsDownload size={14} /></button> : null}
-  //     {task.file_url ? <button className="button" title="Download file" onClick={() => void downloadFile(task.file_url)} style={{ width: 32, height: 32, minWidth: 32, padding: 0 }}>⬇</button> : null}
+  //     {task.file_url ? <button className="button" title="Open task attachment" onClick={() => void openTaskAttachment(task.task_id, task.file_url)} style={{ width: 32, height: 32, minWidth: 32, padding: 0 }}>⬇</button> : null}
   //     {(task.displayStatus === 'Pending' || task.displayStatus === 'Assigned') ? <button className="button button--primary" title={disableStartTooltip} disabled={startDisabled} onClick={() => setStartTaskId(task.task_id)} style={{ height: 32, padding: '0 10px' }}>▶ Start</button> : null}
   //     {canEndTask(task) ? <button className="button button--primary" title="End task" onClick={() => openEndTaskModal(task.task_id)} style={{ height: 32, padding: '0 10px' }}>✅ End</button> : null}
   //   </div>
@@ -299,7 +281,7 @@ const ExpertTaskTable = ({ tasks, loading, error, emptyText, currentUserId, onTa
   //   <div className="d-flex align-items-center gap-2" style={{ display: 'inline-flex', flexWrap: 'nowrap', whiteSpace: 'nowrap' }}>
   //     <button className="button" title="View task details" onClick={() => setViewTaskId(task.task_id)} style={{ width: 32, height: 32, minWidth: 32, padding: 0, cursor: 'pointer' }}>👁</button>
   //     {getResumeUrl(task) ? <button className="btn btn-outline-secondary btn-sm" title="Download Resume" onClick={() => window.open(getResumeUrl(task), '_blank', 'noopener,noreferrer')} style={{ width: 32, height: 32, padding: 0 }}><BsDownload size={14} /></button> : null}
-  //     {task.file_url ? <button className="button" title="Download file" onClick={() => void downloadFile(task.file_url)} style={{ width: 32, height: 32, minWidth: 32, padding: 0 }}>⬇</button> : null}
+  //     {task.file_url ? <button className="button" title="Open task attachment" onClick={() => void openTaskAttachment(task.task_id, task.file_url)} style={{ width: 32, height: 32, minWidth: 32, padding: 0 }}>⬇</button> : null}
   //     {(task.displayStatus === 'Pending' || task.displayStatus === 'Assigned') ? <button className="button button--primary" title={disableStartTooltip} disabled={startDisabled} onClick={() => setStartTaskId(task.task_id)} style={{ height: 32, padding: '0 10px' }}>▶ Start</button> : null}
   //     {canEndTask(task) ? <button className="button button--primary" title="End task" onClick={() => openEndTaskModal(task.task_id)} style={{ height: 32, padding: '0 10px' }}>✅ End</button> : null}
   //   </div>
@@ -343,6 +325,7 @@ const ExpertTaskTable = ({ tasks, loading, error, emptyText, currentUserId, onTa
                 <p style={{ margin: '0.3rem 0', fontSize: 13 }}>{formatDateAndTimeZone(task.due_date, task.start_time, task.end_time, 'Asia/Kolkata')}</p>
                 <div style={{ display: 'flex', gap: 8, marginTop: 8 }}>
                   <button className="button" title="View" onClick={() => setViewTaskId(task.task_id)} style={{ minWidth: 36 }}>👁</button>
+                  {task.file_url && <button className="button" onClick={() => void openTaskAttachment(task.task_id, task.file_url)}>Open attachment</button>}
                   {getResumeUrl(task) ? (
                     <button
                       className="btn btn-outline-secondary btn-sm d-flex align-items-center gap-2"
@@ -413,7 +396,7 @@ const ExpertTaskTable = ({ tasks, loading, error, emptyText, currentUserId, onTa
                             <BsDownload size={14} />
                           </button>
                         ) : null}
-                        {task.file_url ? <button className="button" title="Download file" onClick={() => void downloadFile(task.file_url)} style={{ width: 32, height: 32, minWidth: 32, padding: 0, cursor: 'pointer' }}>⬇</button> : null}
+                        {task.file_url ? <button className="button" title="Open task attachment" onClick={() => void openTaskAttachment(task.task_id, task.file_url)} style={{ width: 32, height: 32, minWidth: 32, padding: 0, cursor: 'pointer' }}>⬇</button> : null}
                         {(task.displayStatus === 'Pending' || task.displayStatus === 'Assigned') ? (
                           <button className="button button--primary" title={disableStartTooltip} disabled={startDisabled} onClick={() => setStartTaskId(task.task_id)} style={{ height: 32, padding: '0 10px', borderRadius: 8 }}>▶ Start</button>
                         ) : null}
@@ -443,7 +426,7 @@ const ExpertTaskTable = ({ tasks, loading, error, emptyText, currentUserId, onTa
         isOpen={Boolean(selectedTask)}
         role="expert"
         task={selectedTask ? {
-          taskId: selectedTask.task_id,
+          taskId: selectedTask.task_id, fileUrl: selectedTask.file_url,
           title: selectedTask.title || 'Task Details',
           status: selectedTask.displayStatus,
           candidateName: selectedTask.candidate_name || '—',
@@ -465,9 +448,6 @@ const ExpertTaskTable = ({ tasks, loading, error, emptyText, currentUserId, onTa
               ) : null}
               {canEndTask(selectedTask) ? (
                 <button className="button button--primary" onClick={() => openEndTaskModal(selectedTask.task_id)} style={{ borderRadius: 8 }}>✅ End Task</button>
-              ) : null}
-              {selectedTask.file_url ? (
-                <button className="button" onClick={() => void downloadFile(selectedTask.file_url)} title="Download file">⬇</button>
               ) : null}
             </div>
           ) : null
